@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Bell } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
@@ -15,12 +16,15 @@ type NotificationsButtonProps = {
   side?: 'top' | 'right' | 'bottom' | 'left'
   align?: 'start' | 'center' | 'end'
   className?: string
+  /** Своя кнопка-открывашка (например, ссылка «Все» на рабочем столе). */
+  trigger?: ReactNode
 }
 
 export function NotificationsButton({
   side = 'bottom',
   align = 'end',
   className,
+  trigger,
 }: NotificationsButtonProps) {
   const notificationsQuery = useNotifications(true)
   const unreadQuery = useUnreadNotificationCount(true)
@@ -42,6 +46,7 @@ export function NotificationsButton({
   return (
     <Popover>
       <PopoverTrigger asChild>
+        {trigger ?? (
         <Button
           type="button"
           variant="ghost"
@@ -56,6 +61,7 @@ export function NotificationsButton({
             </span>
           ) : null}
         </Button>
+        )}
       </PopoverTrigger>
       <PopoverContent side={side} align={align} className="w-96 p-0">
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">

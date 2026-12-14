@@ -80,7 +80,7 @@ function OrderDetailSheetContent({ orderId, onClose }: { orderId: string; onClos
     <SheetContent
       side="right"
       showCloseButton={false}
-      className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,72rem)]"
+      className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,80rem)]"
     >
       <SheetHeader className="sr-only">
         <SheetTitle>Карточка заказа</SheetTitle>
@@ -154,8 +154,10 @@ function OrderDetailCard({
           )}
         >
           <div className={cn('flex flex-col lg:flex-row', inSheet && 'h-full min-h-0')}>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <header className="border-b px-4 py-2.5">
+            {/* Вариант 3 «Карточка на подложке» (14.12.2026): заказ на светлой подложке,
+                содержимое вкладки — в белой карточке; история справа остаётся серой. */}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F8F9FA]">
+              <header className="px-4 pt-4 pb-2.5 sm:px-6">
                 <div className="flex flex-wrap items-start gap-x-2 gap-y-2">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
                     <h1 className="truncate text-lg font-semibold tracking-tight">Заказ {order.number}</h1>
@@ -201,25 +203,34 @@ function OrderDetailCard({
                 </div>
               </header>
 
-              <div className="flex gap-1 overflow-x-auto border-b px-2">
-                {tabs.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={cn(
-                      'shrink-0 border-b-2 px-3 py-2.5 text-sm',
-                      tab === item.id
-                        ? 'border-primary font-medium text-foreground'
-                        : 'border-transparent text-muted-foreground hover:text-foreground',
-                    )}
-                    onClick={() => onTabChange(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+              <div className="px-4 pb-3 sm:px-6">
+                <div
+                  role="tablist"
+                  aria-label="Разделы заказа"
+                  className="inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[#E9ECEF] p-1"
+                >
+                  {tabs.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === item.id}
+                      className={cn(
+                        'shrink-0 rounded-[9px] px-3.5 py-1.5 text-sm transition-colors',
+                        tab === item.id
+                          ? 'bg-card font-semibold text-foreground shadow-[0_1px_2px_rgba(33,37,41,.1)]'
+                          : 'text-[#495057] hover:text-foreground',
+                      )}
+                      onClick={() => onTabChange(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-5 sm:py-4">
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
+                <div className="rounded-[14px] bg-card px-4 py-3 shadow-[0_1px_3px_rgba(33,37,41,.08),0_0_0_1px_#E9ECEF] sm:px-5 sm:py-4">
                 <KeepAliveTab active={tab === 'overview'}>
                   <OrderOverviewTab order={order} />
                 </KeepAliveTab>
@@ -232,6 +243,7 @@ function OrderDetailCard({
                 <KeepAliveTab active={tab === 'files'}>
                   <OrderAttachmentsTab orderId={order.id} />
                 </KeepAliveTab>
+                </div>
               </div>
 
               <OrderCardFooter />
@@ -239,7 +251,7 @@ function OrderDetailCard({
 
             <aside
               className={cn(
-                'hidden border-t bg-secondary/80 lg:flex lg:w-80 lg:shrink-0 lg:flex-col lg:border-t-0 lg:border-l xl:w-96',
+                'hidden border-t bg-background lg:flex lg:w-96 lg:shrink-0 lg:flex-col lg:border-t-0 lg:border-l xl:w-[440px]',
                 inSheet && 'lg:h-auto',
               )}
             >
@@ -294,7 +306,7 @@ function OrderCardFooter() {
   const showSave = Boolean(cardSave && (cardSave.dirty || cardSave.saving))
 
   return (
-    <footer className="flex items-center justify-between gap-3 border-t px-4 py-3">
+    <footer className="flex items-center justify-between gap-3 border-t bg-[#F8F9FA] px-4 py-3 sm:px-6">
       <div className="min-w-0">
         {showSave ? (
           <Button

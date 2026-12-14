@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorState } from '@/components/shared/ErrorState'
@@ -23,27 +24,37 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { deviceSerialLine } from '@/features/devices/classification'
-import { DeadlineState } from '@/lib/constants/orders'
 import { formatMoney } from '@/lib/constants/inventory'
 import { formatDateTime } from '@/lib/utils/date'
 import { formatInteger } from '@/lib/utils/number'
 import { cn } from '@/lib/utils'
 
-import { OrderDeadlineHint, useStatusCodesHidingDeadline } from './OrderBadges'
+import { OrderDeadlineHint } from './OrderBadges'
 import { OrderStatusMenu } from './OrderStatusActions'
 import type { OrderListItem, OrderSortColumn } from '../services/orders-service'
 
-const cellClass = 'min-w-0 px-3 py-2.5 align-middle whitespace-normal'
+const cellClass = 'min-w-0 px-3 py-2.5 align-middle whitespace-normal border-b border-border/70'
 
+/** Порядок колонок по ТЗ от 11.12.2026: Заказ · Статус · Изделие · Клиент · Ответственный · Итог. */
 const COLUMNS: { id: OrderSortColumn; label: string; className: string }[] = [
   { id: 'number', label: 'Заказ', className: 'w-36' },
-  { id: 'deadline', label: 'Срок', className: 'w-28' },
   { id: 'status', label: 'Статус', className: 'w-52' },
-  { id: 'responsible', label: 'Ответственный', className: 'w-32' },
   { id: 'device', label: 'Изделие', className: '' },
   { id: 'client', label: 'Клиент', className: 'w-64' },
-  { id: 'total', label: 'Итог', className: 'w-36' },
+  { id: 'responsible', label: 'Ответственный', className: 'w-44' },
+  { id: 'total', label: 'Итог', className: 'w-40' },
 ]
+
+/**
+ * Выделение строки «таблеткой»: скруглённая плашка с отступом от краёв таблицы.
+ * Фон и обводка рисуются на ячейках (у <tr> нет скругления).
+ */
+const selectedCellClass =
+  'bg-[#E7F0FB] shadow-[inset_0_1px_0_#BCD3F0,inset_0_-1px_0_#BCD3F0] border-b-transparent'
+const selectedFirstCellClass =
+  'rounded-l-[10px] shadow-[inset_1px_0_0_#BCD3F0,inset_0_1px_0_#BCD3F0,inset_0_-1px_0_#BCD3F0]'
+const selectedLastCellClass =
+  'rounded-r-[10px] shadow-[inset_-1px_0_0_#BCD3F0,inset_0_1px_0_#BCD3F0,inset_0_-1px_0_#BCD3F0]'
 
 type OrderListTableProps = {
   data: OrderListItem[]
@@ -81,8 +92,9 @@ export function OrderListTable({
   onOpenOrder,
 }: OrderListTableProps) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const [searchParams] = useSearchParams()
+  const openedOrderId = searchParams.get('order')
   const selectable = Boolean(onSelectedIdsChange)
-  const hideDeadlineCodes = useStatusCodesHidingDeadline()
   const pageIds = useMemo(() => data.map((order) => order.id), [data])
   const selectedOnPage = pageIds.filter((id) => selectedIds.includes(id))
   const allPageSelected = pageIds.length > 0 && selectedOnPage.length === pageIds.length
@@ -164,8 +176,8 @@ export function OrderListTable({
         })}
       </div>
 
-      <div className="hidden overflow-hidden rounded-xl border bg-card md:block">
-        <Table className="min-w-5xl table-fixed">
+      <div className="hidden overflow-hidden rounded-xl bg-card px-1.5 pb-1.5 shadow-[0_1px_2px_rgba(33,37,41,.06)] md:block">
+        <Table className="min-w-5xl table-fixed border-separate border-spacing-0">
           <TableCaption className="sr-only">Список заказов</TableCaption>
           <colgroup>
             {selectable ? <col className="w-10" /> : null}
@@ -173,10 +185,10 @@ export function OrderListTable({
               <col key={column.id} className={column.className} />
             ))}
           </colgroup>
-          <TableHeader>
-            <TableRow className="border-b bg-muted/50 hover:bg-muted/50">
+          <TableHeader className="bg-transparent">
+            <TableRow className="hover:bg-transparent">
               {selectable ? (
-                <TableHead className="h-9 w-10 px-2 text-center">
+                <TableHead className="h-11 w-10 border-b px-2 text-center">
                   <Checkbox
                     checked={allPageSelected ? true : somePageSelected ? 'indeterminate' : false}
                     onCheckedChange={(value) => toggleAllPage(value === true)}
@@ -203,18 +215,24 @@ export function OrderListTable({
           </TableHeader>
           <TableBody>
             {data.map((order, index) => {
-              const deadline = deadlineLines(order, hideDeadlineCodes)
-              const selected = selectedIds.includes(order.id)
+              const checked = selectedIds.includes(order.id)
+              const highlighted = checked || order.id === openedOrderId
+              const isLast = index === data.length - 1
+              const cell = (position: 'first' | 'middle' | 'last', extra?: string) =>
+                cn(
+                  cellClass,
+                  isLast && 'border-b-0',
+                  highlighted && selectedCellClass,
+                  highlighted && position === 'first' && selectedFirstCellClass,
+                  highlighted && position === 'last' && selectedLastCellClass,
+                  extra,
+                )
 
               return (
                 <TableRow
                   key={order.id}
-                  data-state={selected ? 'selected' : undefined}
-                  className={cn(
-                    'cursor-pointer',
-                    index % 2 === 1 && 'bg-muted/25',
-                    selected && 'bg-primary/5',
-                  )}
+                  data-state={highlighted ? 'selected' : undefined}
+                  className="cursor-pointer border-0 hover:bg-transparent data-[state=selected]:bg-transparent [&:hover>td:not([data-hl])]:bg-muted/50"
                   onClick={() => onOpenOrder(order.id)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
@@ -226,28 +244,29 @@ export function OrderListTable({
                 >
                   {selectable ? (
                     <TableCell
-                      className="w-10 px-2 text-center"
+                      data-hl={highlighted || undefined}
+                      className={cell('first', 'w-10 px-2 text-center')}
                       onClick={(event) => event.stopPropagation()}
                       onKeyDown={(event) => event.stopPropagation()}
                       onPointerDown={(event) => event.stopPropagation()}
                     >
                       <Checkbox
-                        checked={selected}
+                        checked={checked}
                         onCheckedChange={(value) => toggleOne(order.id, value === true)}
                         aria-label={`Выбрать заказ ${order.number}`}
                       />
                     </TableCell>
                   ) : null}
-                  <TableCell className={cn(cellClass, !selectable && 'pl-4')}>
+                  <TableCell
+                    data-hl={highlighted || undefined}
+                    className={cell(selectable ? 'middle' : 'first', !selectable ? 'pl-4' : undefined)}
+                  >
                     <TwoLine
                       primary={<span className="font-semibold text-primary">{order.number}</span>}
                       secondary={formatDateTime(order.createdAt)}
                     />
                   </TableCell>
-                  <TableCell className={cellClass}>
-                    <TwoLine primary={deadline.primary} secondary={deadline.secondary} />
-                  </TableCell>
-                  <TableCell className={cn(cellClass, 'overflow-hidden')}>
+                  <TableCell data-hl={highlighted || undefined} className={cell('middle', 'overflow-hidden')}>
                     <div
                       className="-ml-1.5 min-w-0 max-w-full"
                       onClick={(event) => event.stopPropagation()}
@@ -262,18 +281,13 @@ export function OrderListTable({
                       />
                     </div>
                   </TableCell>
-                  <TableCell className={cn(cellClass, 'overflow-hidden')}>
-                    <span className="block truncate" title={order.responsibleName || 'Не назначен'}>
-                      {order.responsibleName || 'Не назначен'}
-                    </span>
-                  </TableCell>
-                  <TableCell className={cn(cellClass, 'overflow-hidden')}>
+                  <TableCell data-hl={highlighted || undefined} className={cell('middle', 'overflow-hidden')}>
                     <TwoLine
                       primary={order.deviceLabel || '—'}
                       secondary={deviceSerialLine(order.serialNumber) || undefined}
                     />
                   </TableCell>
-                  <TableCell className={cn(cellClass, 'overflow-hidden')}>
+                  <TableCell data-hl={highlighted || undefined} className={cell('middle', 'overflow-hidden')}>
                     <span
                       className="block truncate font-medium text-primary"
                       title={order.customerName}
@@ -281,8 +295,22 @@ export function OrderListTable({
                       {order.customerName}
                     </span>
                   </TableCell>
-                  <TableCell className={cn(cellClass, 'pr-4 tabular-nums')}>
-                    <span className="font-medium">{formatMoney(order.totalAmount)} ₽</span>
+                  <TableCell data-hl={highlighted || undefined} className={cell('middle', 'overflow-hidden')}>
+                    {order.responsibleName ? (
+                      <span className="block truncate" title={order.responsibleName}>
+                        {order.responsibleName}
+                      </span>
+                    ) : (
+                      <span className="block truncate text-[#B45309]">Не назначен</span>
+                    )}
+                  </TableCell>
+                  <TableCell
+                    data-hl={highlighted || undefined}
+                    className={cell('last', 'pr-4 text-right whitespace-nowrap tabular-nums')}
+                  >
+                    <span className={cn(order.totalAmount === 0 ? 'text-[#6C757D]' : 'font-medium')}>
+                      {formatMoney(order.totalAmount)} ₽
+                    </span>
                   </TableCell>
                 </TableRow>
               )
@@ -361,9 +389,8 @@ function SortableHead({
     <TableHead
       aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}
       className={cn(
-        'h-9 p-0 text-xs font-medium text-muted-foreground',
-        'border-r border-border/70 last:border-r-0',
-        active && 'bg-muted text-foreground',
+        'h-11 border-b p-0 text-[13px] font-semibold text-muted-foreground',
+        active && 'text-foreground',
         className,
       )}
     >
@@ -371,7 +398,8 @@ function SortableHead({
         type="button"
         aria-label={`Сортировать по колонке ${label}`}
         className={cn(
-          'flex h-9 w-full items-center gap-1 px-3 text-left hover:bg-muted/70',
+          'group/sort flex h-11 w-full items-center gap-1 px-3 text-left hover:text-foreground',
+          column === 'total' && 'justify-end',
           buttonClassName,
         )}
         onClick={() => onSort(column)}
@@ -384,7 +412,7 @@ function SortableHead({
             <ArrowDown className="size-3.5 shrink-0" />
           )
         ) : (
-          <ArrowUpDown className="size-3.5 shrink-0 text-muted-foreground/80" />
+          <ArrowUpDown className="size-3.5 shrink-0 text-muted-foreground/60 opacity-0 transition-opacity group-hover/sort:opacity-100" />
         )}
       </button>
     </TableHead>
@@ -476,7 +504,7 @@ function OrderListCard({
             {order.deviceLabel || '—'}
             {serial ? ` · ${serial}` : ''}
           </p>
-          <p className="truncate text-muted-foreground">
+          <p className={cn('truncate', order.responsibleName ? 'text-muted-foreground' : 'text-[#B45309]')}>
             {order.responsibleName || 'Не назначен'}
           </p>
         </div>
@@ -494,20 +522,4 @@ function TwoLine({ primary, secondary }: { primary: ReactNode; secondary?: React
       ) : null}
     </div>
   )
-}
-
-function deadlineLines(order: OrderListItem, hideDeadlineCodes: Set<string>) {
-  if (
-    hideDeadlineCodes.has(order.statusCode) ||
-    !order.deadline ||
-    order.deadlineState === DeadlineState.None ||
-    order.deadlineState === DeadlineState.Closed
-  ) {
-    return { primary: <span className="text-muted-foreground">—</span>, secondary: undefined }
-  }
-
-  return {
-    primary: <OrderDeadlineHint order={order} />,
-    secondary: formatDateTime(order.deadline),
-  }
 }

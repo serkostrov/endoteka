@@ -1,5 +1,12 @@
 export const queryKeys = {
   dashboard: ['dashboard'] as const,
+  directorDashboard: ['dashboard', 'director'] as const,
+  taskFolders: {
+    list: ['task-folders', 'list'] as const,
+    items: ['task-folders', 'items'] as const,
+    positions: ['task-folders', 'positions'] as const,
+    visible: ['tasks', 'visible'] as const,
+  },
   users: {
     all: ['users'] as const,
     list: (filters: { search: string; roleId: string; status: string; page: number; pageSize: number }) =>
@@ -82,6 +89,8 @@ export const queryKeys = {
   },
   inventory: {
     all: ['inventory'] as const,
+    purchaseList: ['inventory', 'purchase-list'] as const,
+    purchaseRequest: (itemId: string) => ['inventory', 'purchase-request', itemId] as const,
     stock: (filters: {
       search: string
       page: number
@@ -186,6 +195,7 @@ export const queryKeys = {
   },
   employees: {
     active: ['employees', 'active'] as const,
+    avatars: ['employees', 'avatars'] as const,
   },
   audit: {
     all: ['audit'] as const,

@@ -1,3 +1,4 @@
+import { ArrowLeftRight, UserSquare2 } from 'lucide-react'
 import { type KeyboardEvent, useState } from 'react'
 
 import { SearchInput } from '@/components/shared/SearchInput'
@@ -7,6 +8,7 @@ import {
   SearchSuggestOverlay,
   SearchSuggestPanel,
 } from '@/components/shared/SearchSuggestOverlay'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { CUSTOMER_PICKER_PAGE_SIZE, CUSTOMER_SEARCH_DEBOUNCE_MS } from '@/lib/constants/customers'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
@@ -191,30 +193,35 @@ export function CustomerPicker({
 
   const changeButton =
     selected && !disabled && !hideChangeButton ? (
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-auto shrink-0 px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
-        onClick={clearCustomer}
-      >
-        Сменить
-      </Button>
+      <Tooltip delayDuration={200}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label="Сменить клиента"
+            className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[#F1F3F5] text-[#495057] transition-colors hover:bg-[#E9ECEF] hover:text-foreground"
+            onClick={clearCustomer}
+          >
+            <ArrowLeftRight className="size-3" aria-hidden="true" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="px-2 py-1 text-xs">
+          Сменить клиента
+        </TooltipContent>
+      </Tooltip>
     ) : null
 
   return (
     <div className={cn('min-w-0', !compact && 'flex h-full min-h-0 flex-col')}>
       {framed ? (
-        <section className="flex h-full min-h-0 min-w-0 flex-col rounded-lg border bg-background p-2.5">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
+        <section className="flex h-full min-h-0 min-w-0 items-start gap-2 px-3 py-2.5">
+          <UserSquare2 className="mt-[1px] size-3.5 shrink-0 text-[#6C757D]" aria-hidden="true" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
             {label ? (
-              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
-            ) : (
-              <span />
-            )}
-            {changeButton}
+              <p className="text-[11.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{label}</p>
+            ) : null}
+            {body}
           </div>
-          {body}
+          {changeButton}
         </section>
       ) : (
         <>

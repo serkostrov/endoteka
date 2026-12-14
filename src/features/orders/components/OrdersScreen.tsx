@@ -662,6 +662,8 @@ export function OrdersScreen() {
           }
         }}
       />
+      {/* Место под панель выбранных заказов внизу, чтобы она не закрывала последние строки. */}
+      {isList && selectedIds.length > 0 ? <div className="h-20 shrink-0" aria-hidden="true" /> : null}
     </div>
   )
 }

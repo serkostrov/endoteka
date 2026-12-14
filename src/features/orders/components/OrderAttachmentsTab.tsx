@@ -8,7 +8,9 @@ import { ErrorState } from '@/components/shared/ErrorState'
 import { IconActionButton } from '@/components/shared/IconActionButton'
 import { ImageHoverPreview, ImageLightbox, type ImageLightboxItem } from '@/components/shared/ImageLightbox'
 import { LoadingState } from '@/components/shared/LoadingState'
+import { PdfViewer } from '@/components/shared/PdfViewer'
 import { SectionCard } from '@/components/shared/SectionCard'
+import { ThumbImage } from '@/components/shared/ThumbImage'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -25,6 +27,7 @@ import { getErrorMessage } from '@/lib/errors'
 import { pickImageFiles } from '@/lib/pick-image-files'
 import { formatDateTime } from '@/lib/utils/date'
 import { formatFileSize } from '@/lib/utils/file'
+import { cn } from '@/lib/utils'
 
 import { useDeleteOrderAttachment, useOrderAttachments, useUploadOrderFile } from '../hooks/use-orders'
 import type { OrderAttachment } from '../services/orders-service'
@@ -42,6 +45,7 @@ export function OrderAttachmentsTab({ orderId }: OrderAttachmentsTabProps) {
   const upload = useUploadOrderFile(orderId)
   const remove = useDeleteOrderAttachment(orderId)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
+  const [pdfIndex, setPdfIndex] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<OrderAttachment | null>(null)
 
   if (attachmentsQuery.isLoading) {
@@ -80,6 +84,10 @@ export function OrderAttachmentsTab({ orderId }: OrderAttachmentsTabProps) {
     }
   }
 
+  const pdfItems = items
+    .filter((item) => item.kind === 'pdf' && item.signedUrl)
+    .map((item) => ({ id: item.id, src: item.signedUrl as string, title: item.fileName || item.caption || 'PDF' }))
+
   function openAttachment(item: OrderAttachment) {
     if (item.kind === 'photo' && item.signedUrl) {
       const index = photoItems.findIndex((entry) => entry.id === item.id)
@@ -87,6 +95,14 @@ export function OrderAttachmentsTab({ orderId }: OrderAttachmentsTabProps) {
         setViewerIndex(index)
       }
       return
+    }
+
+    if (item.kind === 'pdf' && item.signedUrl) {
+      const index = pdfItems.findIndex((entry) => entry.id === item.id)
+      if (index >= 0) {
+        setPdfIndex(index)
+        return
+      }
     }
 
     const href = item.kind === 'url' ? item.url : item.signedUrl
@@ -127,7 +143,7 @@ export function OrderAttachmentsTab({ orderId }: OrderAttachmentsTabProps) {
         }
       >
         {items.length === 0 ? (
-          <EmptyState title="Вложений нет" description="Добавьте фото или PDF." />
+          <EmptyState title="Вложений нет" description="Добавьте фото, PDF, Word или Excel." />
         ) : (
           <>
             <Table>
@@ -188,6 +204,16 @@ export function OrderAttachmentsTab({ orderId }: OrderAttachmentsTabProps) {
         onDelete={canDelete ? handleDeletePhoto : undefined}
       />
 
+      <PdfViewer
+        open={pdfIndex !== null}
+        onOpenChange={(open) => {
+          if (!open) setPdfIndex(null)
+        }}
+        items={pdfItems}
+        index={pdfIndex ?? 0}
+        onIndexChange={setPdfIndex}
+      />
+
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Удалить файл"
@@ -244,10 +270,9 @@ function AttachmentRowPreview({ item }: { item: OrderAttachment }) {
 function AttachmentThumb({ item }: { item: OrderAttachment }) {
   if (item.kind === 'photo' && item.signedUrl) {
     return (
-      <img
-        src={item.signedUrl}
-        alt=""
-        draggable={false}
+      <ThumbImage
+        thumb={item.thumbUrl}
+        full={item.signedUrl}
         className="size-12 shrink-0 rounded-md border object-cover"
       />
     )
@@ -257,6 +282,21 @@ function AttachmentThumb({ item }: { item: OrderAttachment }) {
     return (
       <div className="flex size-12 shrink-0 items-center justify-center rounded-md bg-red-600 text-[10px] font-bold text-white">
         PDF
+      </div>
+    )
+  }
+
+  if (item.kind === 'file') {
+    const name = (item.fileName ?? '').toLowerCase()
+    const excel = name.endsWith('.xls') || name.endsWith('.xlsx')
+    return (
+      <div
+        className={cn(
+          'flex size-12 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white',
+          excel ? 'bg-[#2F7A4D]' : 'bg-[#2B579A]',
+        )}
+      >
+        {excel ? 'XLS' : 'DOC'}
       </div>
     )
   }

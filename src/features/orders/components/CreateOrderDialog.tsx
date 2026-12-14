@@ -39,15 +39,14 @@ import { useDynamicFields } from '@/features/dynamic-fields/hooks/use-fields'
 import type { DynamicFieldValueData } from '@/features/dynamic-fields/services/fields-service'
 import { SERIAL_LOOKUP_DEBOUNCE_MS } from '@/lib/constants/devices'
 import { FieldEntity, isOrderBuiltinField } from '@/lib/constants/fields'
-import { OrderJournalEventType } from '@/lib/constants/orders'
 import { Permission } from '@/lib/constants/permissions'
 import { sheets } from '@/lib/constants/routes'
 import { getErrorMessage } from '@/lib/errors'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { toDate } from '@/lib/utils/date'
+import { getInitials } from '@/lib/utils/initials'
 
 import { useCreateOrder, usePreviewOrderNumber } from '../hooks/use-orders'
-import { orderJournalEventTypeLabel } from '../lib/journal-labels'
 import { orderColumnsFromBuiltin, splitOrderFieldValues } from '../lib/order-card-fields'
 import { createOrderSchema, type CreateOrderFormValues } from '../schemas'
 import { uploadOrderFile } from '../services/orders-service'
@@ -109,6 +108,14 @@ function CreateOrderForm({ onOpenChange }: { onOpenChange: (open: boolean) => vo
   const afterCreateRef = useRef<AfterCreate>('close')
   const [extraValues, setExtraValues] = useState<Record<string, DynamicFieldValueData>>({})
   const [journalDrafts, setJournalDrafts] = useState<JournalDraft[]>([])
+  const journalScrollRef = useRef<HTMLDivElement>(null)
+  // Как в мессенджере: новое сообщение внизу, ленту прокручиваем к нему.
+  useEffect(() => {
+    const node = journalScrollRef.current
+    if (node) {
+      node.scrollTop = node.scrollHeight
+    }
+  }, [journalDrafts])
   const journalDraftsRef = useRef(journalDrafts)
   journalDraftsRef.current = journalDrafts
 
@@ -275,17 +282,17 @@ function CreateOrderForm({ onOpenChange }: { onOpenChange: (open: boolean) => vo
         noValidate
       >
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <div className="min-w-0 flex-1 overflow-y-auto px-5 py-5">
+          <div className="min-w-0 flex-1 overflow-y-auto bg-[#F8F9FA] px-4 py-4 sm:px-6">
             <div className="grid gap-4">
-              <div className="rounded-xl border bg-muted/30 px-3 py-2.5">
+              <div className="px-1">
                 <p className="text-xs text-muted-foreground">Номер заказа</p>
-                <p className="mt-1 text-base font-semibold tracking-tight">{previewQuery.data || 'А…'}</p>
+                <p className="mt-0.5 text-xl font-bold tracking-tight">{previewQuery.data || 'А…'}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">Присвоится при создании</p>
               </div>
             </div>
 
             <div className="mt-5 flex flex-col gap-4">
-              <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden rounded-xl border bg-card p-4">
+              <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden rounded-[14px] bg-card p-4 shadow-[0_1px_3px_rgba(33,37,41,.08),0_0_0_1px_#E9ECEF] sm:p-5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
@@ -345,7 +352,7 @@ function CreateOrderForm({ onOpenChange }: { onOpenChange: (open: boolean) => vo
                 />
               </section>
 
-              <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden rounded-xl border bg-card p-4">
+              <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden rounded-[14px] bg-card p-4 shadow-[0_1px_3px_rgba(33,37,41,.08),0_0_0_1px_#E9ECEF] sm:p-5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
@@ -387,7 +394,7 @@ function CreateOrderForm({ onOpenChange }: { onOpenChange: (open: boolean) => vo
             </div>
 
             {fieldGroups.map((group) => (
-              <section key={group.name} className="mt-5 space-y-4 rounded-xl border bg-card p-4">
+              <section key={group.name} className="mt-5 space-y-4 rounded-[14px] bg-card p-4 shadow-[0_1px_3px_rgba(33,37,41,.08),0_0_0_1px_#E9ECEF] sm:p-5">
                 <h3 className="text-sm font-semibold">{group.name}</h3>
                 <DynamicFieldsGrid>
                   {group.fields.map((field) => (
@@ -409,12 +416,12 @@ function CreateOrderForm({ onOpenChange }: { onOpenChange: (open: boolean) => vo
             ))}
           </div>
 
-          <aside className="flex h-80 shrink-0 flex-col border-t bg-muted/20 lg:h-auto lg:w-80 lg:border-t-0 lg:border-l xl:w-96">
-            <div className="border-b px-3 py-2">
-              <p className="text-sm font-medium">Журнал</p>
-              <p className="text-xs text-muted-foreground">Записи сохранятся вместе с заказом</p>
+          <aside className="flex h-96 shrink-0 flex-col border-t bg-background lg:h-auto lg:w-96 lg:border-t-0 lg:border-l xl:w-[440px]">
+            <div className="px-4 pt-4 pb-2">
+              <p className="text-lg font-bold leading-tight">История</p>
+              <p className="text-[13px] text-muted-foreground">Сообщения и файлы сохранятся вместе с заказом</p>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+            <div ref={journalScrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
               {journalDrafts.length === 0 ? (
                 <EmptyState
                   className="border-0 bg-transparent py-8"
@@ -422,58 +429,50 @@ function CreateOrderForm({ onOpenChange }: { onOpenChange: (open: boolean) => vo
                   description="Напишите событие или прикрепите фото — сохранится после создания заказа."
                 />
               ) : (
-                <ol className="relative space-y-4 border-l border-border pl-4">
-                  {journalDrafts.map((entry) => (
-                    <li key={entry.id} className="relative">
-                      <span className="absolute top-1.5 -left-5 size-2 rounded-full bg-primary" />
-                      <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <span className="rounded-md bg-info/12 px-1.5 py-0.5 text-xs font-medium text-info">
-                          {orderJournalEventTypeLabel(
-                            entry.kind === 'comment'
-                              ? OrderJournalEventType.Comment
-                              : OrderJournalEventType.Attachment,
+                <div className="flex flex-col gap-3">
+                  {[...journalDrafts].reverse().map((entry) => (
+                    <div key={entry.id} className="flex items-end gap-2 pr-6">
+                      <DraftAvatar name={user?.fullName ?? ''} url={user?.avatarUrl ?? null} />
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <div className="relative min-w-0 rounded-[16px_16px_16px_4px] bg-card px-3.5 py-2.5 shadow-[0_1px_2px_rgba(33,37,41,.06)]">
+                          {entry.kind === 'comment' ? (
+                            <p className="text-[14.5px] leading-snug whitespace-pre-wrap break-words">{entry.body}</p>
+                          ) : (
+                            <DraftAttachmentBatch files={entry.files} />
                           )}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {toDate(entry.createdAt) ? format(toDate(entry.createdAt) as Date, 'HH:mm') : ''}
-                        </span>
-                        <button
-                          type="button"
-                          className="ml-auto rounded-sm p-0.5 text-muted-foreground hover:text-foreground"
-                          aria-label="Удалить запись"
-                          onClick={() => {
-                            setJournalDrafts((current) => {
-                              const next = current.filter((item) => item.id !== entry.id)
-                              if (entry.kind === 'attachments') {
-                                for (const file of entry.files) {
-                                  if (file.previewUrl) {
-                                    URL.revokeObjectURL(file.previewUrl)
+                          <button
+                            type="button"
+                            className="absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full border bg-card text-muted-foreground opacity-70 shadow-sm hover:text-foreground hover:opacity-100"
+                            aria-label="Удалить запись"
+                            onClick={() => {
+                              setJournalDrafts((current) => {
+                                const next = current.filter((item) => item.id !== entry.id)
+                                if (entry.kind === 'attachments') {
+                                  for (const file of entry.files) {
+                                    if (file.previewUrl) {
+                                      URL.revokeObjectURL(file.previewUrl)
+                                    }
                                   }
                                 }
-                              }
-                              return next
-                            })
-                          }}
-                        >
-                          <X className="size-3" />
-                        </button>
+                                return next
+                              })
+                            }}
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </div>
+                        <span className="pl-1 text-[11px] text-muted-foreground tabular-nums">
+                          {toDate(entry.createdAt) ? format(toDate(entry.createdAt) as Date, 'HH:mm') : ''}
+                        </span>
                       </div>
-                      {entry.kind === 'comment' ? (
-                        <p className="text-sm whitespace-pre-wrap">{entry.body}</p>
-                      ) : (
-                        <DraftAttachmentBatch files={entry.files} />
-                      )}
-                      {user?.fullName ? (
-                        <p className="mt-0.5 text-xs text-muted-foreground">{user.fullName}</p>
-                      ) : null}
-                    </li>
+                    </div>
                   ))}
-                </ol>
+                </div>
               )}
             </div>
             <OrderJournalComposer
               disabled={create.isPending}
-              hint="Сохранится вместе с заказом. Enter — отправить, Shift+Enter — новая строка."
+              hint="Сохранится вместе с заказом."
               onSubmit={({ text, files }) => {
                 const createdAt = new Date().toISOString()
                 const next: JournalDraft[] = []
@@ -505,7 +504,7 @@ function CreateOrderForm({ onOpenChange }: { onOpenChange: (open: boolean) => vo
           </aside>
         </div>
 
-        <SheetFooter className="flex-row flex-wrap justify-start gap-2 border-t">
+        <SheetFooter className="flex-row flex-wrap justify-start gap-2 border-t bg-[#F8F9FA]">
           <Button type="submit" disabled={create.isPending || fieldsQuery.isPending} onClick={() => { afterCreateRef.current = 'close' }}>
             {create.isPending ? 'Создание…' : 'Создать'}
           </Button>
@@ -549,6 +548,26 @@ async function persistJournalDrafts(orderId: string, drafts: JournalDraft[]) {
 
 const DRAFT_PREVIEW_LIMIT = 3
 
+/** Аватар автора черновой записи — как в истории заказа. */
+function DraftAvatar({ name, url }: { name: string; url: string | null }) {
+  const [failed, setFailed] = useState(false)
+  const photo = url && !failed ? url : null
+  return (
+    <span
+      role="img"
+      aria-label={name || 'Вы'}
+      title={name || 'Вы'}
+      className="mb-5 inline-flex size-[30px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/15 text-[11px] font-semibold text-primary ring-2 ring-white/80 select-none"
+    >
+      {photo ? (
+        <img src={photo} alt="" className="size-full object-cover" onError={() => setFailed(true)} />
+      ) : (
+        getInitials(name || 'Вы')
+      )}
+    </span>
+  )
+}
+
 function DraftAttachmentBatch({ files }: { files: DraftAttachmentFile[] }) {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
   const photos = files
@@ -564,7 +583,7 @@ function DraftAttachmentBatch({ files }: { files: DraftAttachmentFile[] }) {
 
   return (
     <>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {visible.map((item, index) => {
           const showOverflow = overflow > 0 && index === visible.length - 1
           return (

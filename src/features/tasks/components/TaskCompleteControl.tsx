@@ -8,11 +8,13 @@ import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
+import { showTaskUndoToast } from './TaskUndoToast'
 import { canMutateTaskAccess } from '../lib/task-access'
 import { useSetTaskCompleted } from '../hooks/use-tasks'
 
 type TaskCompleteTarget = {
   id: string
+  title?: string
   completed: boolean
   orderId: string | null
   assigneeId: string | null
@@ -44,12 +46,24 @@ export function TaskCompleteControl({
   const pending = complete.isPending
 
   async function toggle() {
+    const completing = !task.completed
     try {
       await complete.mutateAsync({
         id: task.id,
-        completed: !task.completed,
+        completed: completing,
         orderId: task.orderId,
       })
+      if (completing) {
+        // Обратный отсчёт: можно вернуть задачу в работу.
+        showTaskUndoToast(task.title ?? '', async () => {
+          try {
+            await complete.mutateAsync({ id: task.id, completed: false, orderId: task.orderId })
+            toast.success('Задача возвращена в работу')
+          } catch (error) {
+            toast.error(getErrorMessage(error))
+          }
+        })
+      }
     } catch (error) {
       toast.error(getErrorMessage(error))
     }

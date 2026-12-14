@@ -31,6 +31,7 @@ import { formatDateTime } from '@/lib/utils/date'
 import { formatInteger } from '@/lib/utils/number'
 
 import { useOperationalDashboard } from '../hooks/use-dashboard'
+import { DirectorDashboard } from './DirectorDashboard'
 import { DashboardFocus, dashboardFocusDescriptions, getDashboardFocus } from '../layout'
 import { buildDashboardSections, type DashboardCountRow } from '../rows'
 import type {
@@ -533,6 +534,11 @@ export function DashboardScreen() {
   const metricTiles = metricRows.slice(0, metricRows.length > 4 ? 8 : 4)
 
   const orderFeed = data ? pickOrderPreviews(focus, data) : null
+
+  // Директор видит новый рабочий стол (воронка, деньги, сроки, задачи и уведомления).
+  if (focus === DashboardFocus.Management) {
+    return <DirectorDashboard operational={data} />
+  }
 
   return (
     <div className="flex min-h-[calc(100dvh-1.5rem)] flex-col gap-3 md:min-h-[calc(100dvh-2rem)]">

@@ -1,5 +1,14 @@
 import { z } from 'zod'
 
+/** Серийный номер: латинские буквы, цифры и знаки (- / . пробел). Русские буквы нельзя. */
+export const SERIAL_CYRILLIC_MESSAGE = 'В серийном номере нельзя русские буквы — только латиница и цифры'
+
+const serialNumberField = z
+  .string()
+  .trim()
+  .min(1, 'Укажите серийный номер')
+  .refine((value) => !/[А-Яа-яЁё]/.test(value), SERIAL_CYRILLIC_MESSAGE)
+
 export const deviceClassificationSchema = z.object({
   groupId: z.string(),
   brandId: z.string(),
@@ -8,12 +17,12 @@ export const deviceClassificationSchema = z.object({
 })
 
 export const createDeviceSchema = deviceClassificationSchema.extend({
-  serialNumber: z.string().trim().min(1, 'Укажите серийный номер'),
+  serialNumber: serialNumberField,
   customerId: z.string(),
 })
 
 export const editDeviceSchema = deviceClassificationSchema.extend({
-  serialNumber: z.string().trim().min(1, 'Укажите серийный номер'),
+  serialNumber: serialNumberField,
 })
 
 export type DeviceClassificationFormValues = z.infer<typeof deviceClassificationSchema>

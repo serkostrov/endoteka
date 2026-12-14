@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
-import { useHasPermission } from '@/features/auth'
+import { useCurrentUser, useHasPermission } from '@/features/auth'
 import { useWarrantyDefaults } from '@/features/devices/hooks/use-devices'
 import { useCreateDocument, useDocumentTemplates } from '@/features/documents/hooks/use-documents'
 import { openPrintWindow, printDocumentsInWindow } from '@/features/documents/print-documents'
@@ -41,6 +41,7 @@ import {
 } from '../lib/print-courier-route-sheet'
 import { groupStatusCatalog, statusCatalogBadgeStyle, type OrderStatusCatalogItem } from '../lib/status-catalog'
 import { getOrdersCourierRouteRows } from '../services/orders-service'
+import { printTemplatesStorageKey, readLastTemplates, saveLastTemplates } from '../lib/print-template-memory'
 
 type OrderBulkActionsProps = {
   selectedIds: string[]
@@ -50,8 +51,9 @@ type OrderBulkActionsProps = {
 export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps) {
   const count = selectedIds.length
   const canDelete = useHasPermission(Permission.OrdersDelete)
-  const canChangeStatus =
-    useHasPermission(Permission.OrdersChangeStatus) || useHasPermission(Permission.OrdersUpdate)
+  const canChangeStatusOnly = useHasPermission(Permission.OrdersChangeStatus)
+  const canUpdateOrders = useHasPermission(Permission.OrdersUpdate)
+  const canChangeStatus = canChangeStatusOnly || canUpdateOrders
   const canReadDocs = useHasPermission(Permission.DocumentsRead)
   const canCreateDocs = useHasPermission(Permission.DocumentsCreate)
   const canPrintDocs = useHasPermission(Permission.DocumentsPrint)
@@ -66,7 +68,9 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [printMenuOpen, setPrintMenuOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
-  const [printSelected, setPrintSelected] = useState<string[]>([])
+  const user = useCurrentUser()
+  const printKey = printTemplatesStorageKey(user?.id)
+  const [printSelected, setPrintSelected] = useState<string[]>(() => readLastTemplates(printKey))
   const [printPending, setPrintPending] = useState(false)
   const [listPrintPending, setListPrintPending] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
@@ -175,8 +179,8 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
         }
       }
       await printDocumentsInWindow(popup, documents)
+      saveLastTemplates(printKey, printSelected)
       setPrintOpen(false)
-      setPrintSelected([])
       toast.success('Документы отправлены на печать')
     } catch (error) {
       popup.close()
@@ -211,7 +215,12 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
 
   return (
     <>
-      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 shadow-sm backdrop-blur-sm">
+      {/* Панель выбранных заказов всплывает снизу и не сдвигает список. */}
+      <div
+        role="toolbar"
+        aria-label="Действия с выбранными заказами"
+        className="fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl bg-card px-4 py-2.5 shadow-[0_10px_30px_rgba(33,37,41,.22),0_0_0_1px_rgba(33,37,41,.08)] animate-in fade-in-0 slide-in-from-bottom-4 duration-200"
+      >
         <p className="mr-1 text-sm font-medium">
           Выбрано: {formatInteger(count)}
         </p>
@@ -223,7 +232,7 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
                 <ChevronDown className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-96 w-72 overflow-y-auto">
+            <DropdownMenuContent side="top" align="start" className="max-h-96 w-72 overflow-y-auto">
               <DropdownMenuLabel>Новый статус для выбранных</DropdownMenuLabel>
               {catalogQuery.isLoading ? (
                 <p className="px-2 py-1.5 text-sm text-muted-foreground">Загрузка…</p>
@@ -280,7 +289,7 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
                 <ChevronDown className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuContent side="top" align="start" className="w-56">
               <DropdownMenuItem
                 disabled={!canCreateDocs}
                 onSelect={(event) => {
@@ -325,8 +334,8 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
         open={printOpen}
         onOpenChange={(next) => {
           setPrintOpen(next)
-          if (!next) {
-            setPrintSelected([])
+          if (next) {
+            setPrintSelected(readLastTemplates(printKey))
           }
         }}
       >

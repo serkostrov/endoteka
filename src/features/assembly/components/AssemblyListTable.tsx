@@ -11,14 +11,17 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { deviceSerialLine } from '@/features/devices/classification'
+import { OrderStatusBadge } from '@/features/orders/components/OrderBadges'
 import { formatDateTime } from '@/lib/utils/date'
 import { formatInteger } from '@/lib/utils/number'
 import { cn } from '@/lib/utils'
+import { useSearchParams } from 'react-router-dom'
 
 import type { AssemblyListItem } from '../services/assembly-service'
-import { AssemblyCompletenessBadge } from './AssemblyCompletenessBadge'
+import { AssemblyCompletenessBar } from './AssemblyCompletenessBar'
 
-const cellClass = 'min-w-0 px-3 py-2.5 align-middle whitespace-normal'
+const cellClass = 'min-w-0 px-3 py-3 align-middle whitespace-normal border-b border-border/70'
+const headClass = 'h-11 border-b px-3 text-[13px] font-semibold text-muted-foreground'
 
 type AssemblyListTableProps = {
   data: AssemblyListItem[]
@@ -48,6 +51,8 @@ export function AssemblyListTable({
   onOpenAssembly,
 }: AssemblyListTableProps) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const [searchParams] = useSearchParams()
+  const openedId = searchParams.get('assembly')
 
   if (error) {
     return <ErrorState description={error} onRetry={onRetry} />
@@ -55,7 +60,7 @@ export function AssemblyListTable({
 
   if (isLoading) {
     return (
-      <div className="space-y-2 overflow-hidden rounded-xl border bg-card p-3" aria-busy="true">
+      <div className="space-y-2 overflow-hidden rounded-xl bg-card p-3 shadow-[0_1px_2px_rgba(33,37,41,.06)]" aria-busy="true">
         {Array.from({ length: 6 }).map((_, index) => (
           <Skeleton key={index} className="h-10 w-full" />
         ))}
@@ -78,46 +83,66 @@ export function AssemblyListTable({
 
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-xl border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-36">Заказ</TableHead>
-              <TableHead>Изделие</TableHead>
-              <TableHead className="w-64">Клиент</TableHead>
-              <TableHead className="w-32">Комплектность</TableHead>
+      <div className="overflow-hidden rounded-xl bg-card px-1.5 pb-1.5 shadow-[0_1px_2px_rgba(33,37,41,.06)]">
+        <Table className="table-fixed border-separate border-spacing-0">
+          <TableHeader className="bg-transparent">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className={headClass + ' w-40 pl-4'}>Заказ</TableHead>
+              <TableHead className={headClass + ' w-44'}>Статус</TableHead>
+              <TableHead className={headClass}>Изделие</TableHead>
+              <TableHead className={headClass + ' w-64'}>Клиент</TableHead>
+              <TableHead className={headClass + ' w-52 pr-4'}>Комплектность</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data.map((item) => {
+            {data.map((item, index) => {
               const serial = deviceSerialLine(item.serialNumber)
+              const highlighted = item.id === openedId
+              const isLast = index === data.length - 1
+              const cell = (position: 'first' | 'middle' | 'last', extra?: string) =>
+                cn(
+                  cellClass,
+                  isLast && 'border-b-0',
+                  highlighted && 'bg-[#E7F0FB] shadow-[inset_0_1px_0_#BCD3F0,inset_0_-1px_0_#BCD3F0] border-b-transparent',
+                  highlighted && position === 'first' &&
+                    'rounded-l-[10px] shadow-[inset_1px_0_0_#BCD3F0,inset_0_1px_0_#BCD3F0,inset_0_-1px_0_#BCD3F0]',
+                  highlighted && position === 'last' &&
+                    'rounded-r-[10px] shadow-[inset_-1px_0_0_#BCD3F0,inset_0_1px_0_#BCD3F0,inset_0_-1px_0_#BCD3F0]',
+                  extra,
+                )
               return (
                 <TableRow
                   key={item.id}
-                  className="cursor-pointer"
+                  data-state={highlighted ? 'selected' : undefined}
+                  className="cursor-pointer border-0 hover:bg-transparent data-[state=selected]:bg-transparent [&:hover>td:not([data-hl])]:bg-muted/50"
                   onClick={() => onOpenAssembly(item.id)}
                 >
-                  <TableCell className={cn(cellClass, 'w-36')}>
+                  <TableCell data-hl={highlighted || undefined} className={cell('first', 'pl-4')}>
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground">{item.number}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {formatDateTime(item.createdAt)}
-                      </p>
+                      <p className="truncate font-semibold text-primary">{item.number}</p>
+                      <p className="truncate text-xs text-muted-foreground">{formatDateTime(item.createdAt)}</p>
                     </div>
                   </TableCell>
-                  <TableCell className={cellClass}>
+                  <TableCell data-hl={highlighted || undefined} className={cell('middle', 'overflow-hidden')}>
+                    {item.statusName ? (
+                      <OrderStatusBadge code={item.statusCode} name={item.statusName} className="max-w-full" />
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell data-hl={highlighted || undefined} className={cell('middle')}>
                     <div className="min-w-0">
                       <p className="truncate font-medium text-foreground">{item.deviceLabel || '—'}</p>
-                      {serial ? (
-                        <p className="truncate text-xs text-muted-foreground">{serial}</p>
-                      ) : null}
+                      {serial ? <p className="truncate text-xs text-muted-foreground">{serial}</p> : null}
                     </div>
                   </TableCell>
-                  <TableCell className={cn(cellClass, 'w-64')}>
-                    <p className="truncate">{item.customerName || '—'}</p>
+                  <TableCell data-hl={highlighted || undefined} className={cell('middle')}>
+                    <p className="truncate font-medium text-primary" title={item.customerName}>
+                      {item.customerName || '—'}
+                    </p>
                   </TableCell>
-                  <TableCell className={cn(cellClass, 'w-32')}>
-                    <AssemblyCompletenessBadge pct={item.completenessPct} />
+                  <TableCell data-hl={highlighted || undefined} className={cell('last', 'pr-4')}>
+                    <AssemblyCompletenessBar pct={item.completenessPct} />
                   </TableCell>
                 </TableRow>
               )

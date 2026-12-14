@@ -14,7 +14,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <TooltipProvider>
           <CompanyLogoFavicon />
           {children}
-          <Toaster position="top-right" />
+          <Toaster position="bottom-right" />
         </TooltipProvider>
       </AuthProvider>
     </QueryProvider>

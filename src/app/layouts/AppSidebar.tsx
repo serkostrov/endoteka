@@ -18,8 +18,10 @@ import { ProfileAvatarEditor } from '@/features/auth/components/ProfileAvatarEdi
 import { useAuth, useHasPermission } from '@/features/auth'
 import { signOut } from '@/features/auth/services/auth-service'
 import { NotificationsButton } from '@/features/notifications'
+import { TasksNavTree } from '@/features/tasks/components/TasksNavTree'
 import { AppBrandLogo } from '@/features/settings/components/AppBrandLogo'
 import { Permission } from '@/lib/constants/permissions'
+import { routes } from '@/lib/constants/routes'
 import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { getInitials } from '@/lib/utils/initials'
@@ -104,7 +106,7 @@ export function AppSidebar({ groups, collapsed, onNavigate, onToggleCollapsed }:
               {collapsed ? (
                 <span className="sr-only">{group.label}</span>
               ) : (
-                <p className="mb-1 px-3 text-[11px] font-medium tracking-wide whitespace-nowrap text-sidebar-foreground/45 uppercase">
+                <p className="mb-1 px-5 text-[11px] font-medium tracking-wide whitespace-nowrap text-sidebar-foreground/45 uppercase">
                   {group.label}
                 </p>
               )}
@@ -117,6 +119,10 @@ export function AppSidebar({ groups, collapsed, onNavigate, onToggleCollapsed }:
                       isActive={isNavItemActive(location.pathname, item, items)}
                       onNavigate={onNavigate}
                     />
+                    {/* Подменю задач раскрывается, когда открыт раздел «Задачи». */}
+                    {!collapsed && item.to === routes.tasks && location.pathname.startsWith(routes.tasks) ? (
+                      <TasksNavTree onNavigate={onNavigate} />
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -222,16 +228,23 @@ function SidebarLink({
       onClick={onNavigate}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'flex items-center text-sm transition-colors',
+        'group/nav flex items-center text-sm transition-colors',
         collapsed
           ? 'relative size-8 justify-center rounded-md'
-          : 'w-full gap-2 px-3 py-1.5 whitespace-nowrap',
+          : 'mx-2.5 w-[calc(100%-1.25rem)] gap-2.5 rounded-[10px] px-2.5 py-1.5 whitespace-nowrap',
         isActive
           ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
           : 'text-sidebar-foreground hover:bg-sidebar-accent/70',
       )}
     >
-      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      <Icon
+        className={cn(
+          'shrink-0',
+          collapsed ? 'size-4' : 'size-[17px]',
+          isActive ? 'text-white' : 'text-[#ADB5BD] group-hover/nav:text-sidebar-foreground',
+        )}
+        aria-hidden="true"
+      />
       {collapsed ? <span className="sr-only">{item.label}</span> : <span className="whitespace-nowrap">{item.label}</span>}
       {count > 0 && collapsed ? (
         <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[9px] font-medium text-primary-foreground">
@@ -239,7 +252,10 @@ function SidebarLink({
         </span>
       ) : null}
       {count > 0 && !collapsed ? (
-        <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-medium text-primary-foreground">
+        <span
+          className="ml-auto flex h-5 min-w-[22px] items-center justify-center rounded-md bg-white/12 px-1.5 text-[11.5px] font-semibold text-[#F8F9FA] tabular-nums"
+          title={`${count} ${openTasksWord(count)}`}
+        >
           {count > 99 ? '99+' : count}
         </span>
       ) : null}
@@ -258,4 +274,12 @@ function SidebarLink({
       </TooltipContent>
     </Tooltip>
   )
+}
+
+function openTasksWord(n: number) {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return 'открытая задача'
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'открытые задачи'
+  return 'открытых задач'
 }

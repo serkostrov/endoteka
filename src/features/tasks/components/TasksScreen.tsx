@@ -1,417 +1,768 @@
-import { useState } from 'react'
+import {
+  ArrowUpRight,
+  CalendarDays,
+  CheckCheck,
+  Flag,
+  FileText,
+  FolderInput,
+  FolderPlus,
+  GripVertical,
+  Inbox,
+  Layers,
+  Plus,
+  Search,
+  UserRound,
+} from 'lucide-react'
+import { createContext, useContext, useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { toast } from 'sonner'
 
+import { useOpenEntitySheet } from '@/app/sheet-stack'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorState } from '@/components/shared/ErrorState'
-import { FilterBar } from '@/components/shared/FilterBar'
-import { activeFilterControlClass } from '@/components/shared/active-filter-style'
-import { ListPagination } from '@/components/shared/ListPagination'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { SearchInput } from '@/components/shared/SearchInput'
-import { SegmentedFilter } from '@/components/shared/SegmentedFilter'
-import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useAuth, useHasPermission } from '@/features/auth'
-import { useActiveEmployees } from '@/features/users/hooks/use-users'
-import { useDebouncedValue } from '@/hooks/use-debounced-value'
-import { usePageSize } from '@/hooks/use-page-size'
-import { Permission } from '@/lib/constants/permissions'
-import { formatInteger } from '@/lib/utils/number'
 import {
-  TASK_SEARCH_DEBOUNCE_MS,
-  TaskDueFilter,
-  TaskLinkedFilter,
-  TaskPriority,
-  TaskStatusFilter,
-  taskDueFilterLabels,
-  taskLinkedFilterLabels,
-  taskPriorityLabels,
-} from '@/lib/constants/tasks'
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useCurrentUser, useHasPermission } from '@/features/auth'
+import { OrderStatusBadge } from '@/features/orders/components/OrderBadges'
+import { useOrder } from '@/features/orders/hooks/use-orders'
+import { useEmployeeAvatars } from '@/features/users/hooks/use-users'
+import { Permission } from '@/lib/constants/permissions'
+import { taskPriorityLabels } from '@/lib/constants/tasks'
 import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
+import { formatDate } from '@/lib/utils/date'
+import { getInitials } from '@/lib/utils/initials'
 
+import {
+  useSaveTaskOrder,
+  useSetTaskFolder,
+  useTaskFolderItems,
+  useTaskFolders,
+  useTaskPositions,
+  useVisibleTasks,
+} from '../hooks/use-task-folders'
+import { TASK_DRAG_MIME, isTaskDrag, readDraggedTaskId } from '../lib/task-dnd'
+import { useTask } from '../hooks/use-tasks'
+import type { TaskFolder } from '../services/task-folders-service'
+import { formatTaskDueDate, isTaskOverdue, type TaskListItem } from '../services/tasks-service'
 import { CreateTaskDialog } from './CreateTaskDialog'
-import { TaskBulkActions } from './TaskBulkActions'
+import { TaskCompleteControl } from './TaskCompleteControl'
 import { TaskDetailSheet } from './TaskDetailSheet'
-import { TaskListCard } from './TaskListCard'
-import { groupTasks } from './task-groups'
-import { useTasks } from '../hooks/use-tasks'
+import { TaskFolderEditor } from './TaskFolderEditor'
+import { tasksViewLabels, type TasksView } from './TasksNavTree'
 
-function paramIn<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
-  if (value && (allowed as readonly string[]).includes(value)) {
-    return value as T
+/*
+ * Задачи (ТЗ от 14.12.2026): слева список, справа карточка выбранной задачи.
+ * Разделы и личные папки — в боковом меню под пунктом «Задачи».
+ * В общих списках по умолчанию только задачи без папки; переключатель-значок
+ * показывает и разложенные по папкам.
+ */
+
+const cardClass = 'rounded-[14px] bg-card shadow-[0_1px_2px_rgba(33,37,41,.06)]'
+
+const AVATAR_PALETTE: [string, string][] = [
+  ['#E4E9F0', '#3D5573'],
+  ['#E9E8EE', '#55516A'],
+  ['#F0E9E3', '#76583F'],
+  ['#E4ECE7', '#3F5F4E'],
+  ['#EDE6EA', '#6A4B5C'],
+  ['#E6ECEF', '#3E5A66'],
+]
+
+function avatarColors(key: string): [string, string] {
+  let hash = 0
+  for (let index = 0; index < key.length; index += 1) {
+    hash = (hash * 31 + key.charCodeAt(index)) | 0
   }
-  return fallback
+  return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length] ?? ['#E4E9F0', '#3D5573']
 }
 
-const statusTabs = [
-  { id: TaskStatusFilter.Open, label: 'В работе' },
-  { id: TaskStatusFilter.Completed, label: 'Выполненные' },
-] as const
+/** Фото сотрудников: id → адрес картинки. */
+const PhotoContext = createContext<Map<string, string>>(new Map())
 
-type AssignmentChip = 'all' | 'to_me' | 'from_me'
+function PersonAvatar({
+  id,
+  name,
+  size = 22,
+  label,
+}: {
+  id: string | null
+  name: string
+  size?: number
+  label?: string
+}) {
+  const photos = useContext(PhotoContext)
+  const [failed, setFailed] = useState(false)
+  const photo = id && !failed ? photos.get(id) : undefined
+  const [bg, fg] = avatarColors(id || name || '—')
+  return (
+    <Tooltip delayDuration={200}>
+      <TooltipTrigger asChild>
+        <span
+          role="img"
+          aria-label={name || 'Не назначен'}
+          className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold select-none"
+          style={{
+            width: size,
+            height: size,
+            fontSize: Math.round(size * 0.4),
+            backgroundColor: photo ? undefined : bg,
+            color: fg,
+          }}
+        >
+          {photo ? (
+            <img src={photo} alt="" className="size-full object-cover" onError={() => setFailed(true)} />
+          ) : name ? (
+            getInitials(name)
+          ) : (
+            '—'
+          )}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="px-2 py-1 text-xs">
+        {label ? `${label}: ` : ''}
+        {name || 'Не назначен'}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function IconToggle({
+  label,
+  active,
+  onClick,
+  children,
+}: {
+  label: string
+  active: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Tooltip delayDuration={200}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          aria-pressed={active}
+          onClick={onClick}
+          className={cn(
+            'flex size-[34px] items-center justify-center rounded-[9px] transition-colors',
+            active ? 'bg-[#343A40] text-white' : 'text-[#495057] hover:bg-[#F1F3F5]',
+          )}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="px-2 py-1 text-xs">
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function dueTone(task: TaskListItem) {
+  if (!task.dueDate) return 'text-[#6C757D]'
+  if (isTaskOverdue(task.dueDate, task.completed)) return 'text-[#B42318]'
+  const date = new Date(task.dueDate)
+  const today = new Date()
+  if (date.toDateString() === today.toDateString()) return 'text-[#B45309]'
+  return 'text-[#495057]'
+}
+
+function dueLabel(task: TaskListItem) {
+  return task.dueDate ? formatTaskDueDate(task.dueDate) : 'Без срока'
+}
 
 export function TasksScreen() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const { user } = useAuth()
-  const [search, setSearch] = useState('')
-  const canManageOthers = useHasPermission(Permission.TasksManageOthers)
-  const assigneeParam = searchParams.get('assignee') ?? 'me'
-  const status = paramIn(searchParams.get('status'), Object.values(TaskStatusFilter), TaskStatusFilter.Open)
-  const [priority, setPriority] = useState('all')
-  const due = paramIn(searchParams.get('due'), Object.values(TaskDueFilter), TaskDueFilter.All)
-  const [linked, setLinked] = useState<string>(TaskLinkedFilter.All)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = usePageSize()
-  const [createOpen, setCreateOpen] = useState(false)
-  const [fromMe, setFromMe] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const user = useCurrentUser()
   const canCreate = useHasPermission(Permission.TasksCreate)
-  const canUpdate = useHasPermission(Permission.TasksUpdate)
-  const canDelete = useHasPermission(Permission.TasksDelete)
-  const canSelect = canUpdate || canDelete
-  const employees = useActiveEmployees()
-  const debouncedSearch = useDebouncedValue(search, TASK_SEARCH_DEBOUNCE_MS)
-  const assigneeId = assigneeParam === 'me' ? (user?.id ?? '') : assigneeParam
-  const filtersReady = assigneeParam !== 'me' || Boolean(user?.id)
-  const filterKey = `${assigneeParam}|${status}|${due}|${fromMe}`
-  const selectionResetKey = `${filterKey}|${priority}|${linked}|${debouncedSearch}|${pageSize}`
-  const [seenFilterKey, setSeenFilterKey] = useState(filterKey)
-  const [seenSelectionResetKey, setSeenSelectionResetKey] = useState(selectionResetKey)
-  if (seenFilterKey !== filterKey) {
-    setSeenFilterKey(filterKey)
-    setPage(1)
-  }
-  if (seenSelectionResetKey !== selectionResetKey) {
-    setSeenSelectionResetKey(selectionResetKey)
-    setSelectedIds([])
-  }
-  const assigneeSelectValue = assigneeParam === 'me' ? (user?.id ?? 'me') : assigneeParam
-  const assignmentChip: AssignmentChip = fromMe
-    ? 'from_me'
-    : assigneeParam === 'me'
-      ? 'to_me'
-      : canManageOthers && assigneeParam === 'all'
-        ? 'all'
-        : 'to_me'
-  const tasksQuery = useTasks(
-    {
-      search: debouncedSearch,
-      assigneeId: fromMe ? 'all' : assigneeId || 'all',
-      status: status === TaskStatusFilter.All ? TaskStatusFilter.Open : status,
-      priority,
-      due,
-      linked,
-      page,
-      pageSize,
-    },
-    filtersReady,
+  const [search, setSearch] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [sheetTaskId, setSheetTaskId] = useState<string | null>(null)
+
+  const folderId = searchParams.get('folder')
+  const viewParam = searchParams.get('view')
+  const view: TasksView = viewParam === 'created' || viewParam === 'all' ? viewParam : 'mine'
+  const includeSorted = searchParams.get('sorted') === '1'
+  const showDone = searchParams.get('done') === '1'
+  const selectedId = searchParams.get('task')
+
+  const foldersQuery = useTaskFolders()
+  const itemsQuery = useTaskFolderItems()
+  const positionsQuery = useTaskPositions()
+  const avatarsQuery = useEmployeeAvatars()
+  const tasksQuery = useVisibleTasks(showDone ? 'completed' : 'open')
+  const saveOrder = useSaveTaskOrder()
+  const folders = useMemo(() => foldersQuery.data ?? [], [foldersQuery.data])
+  const folderById = useMemo(() => new Map(folders.map((folder) => [folder.id, folder])), [folders])
+  const placement = useMemo(() => itemsQuery.data ?? new Map<string, string>(), [itemsQuery.data])
+  const positions = useMemo(() => positionsQuery.data ?? new Map<string, number>(), [positionsQuery.data])
+  const photos = useMemo(
+    () =>
+      new Map(
+        (avatarsQuery.data ?? [])
+          .filter((row) => row.avatarUrl)
+          .map((row) => [row.id, row.avatarUrl as string]),
+      ),
+    [avatarsQuery.data],
   )
-  const items = (tasksQuery.data?.items ?? []).filter((task) => !fromMe || task.createdBy === user?.id)
-  const total = fromMe ? items.length : (tasksQuery.data?.total ?? 0)
-  const pageCount = Math.max(1, Math.ceil((tasksQuery.data?.total ?? 0) / pageSize))
-  const groups = groupTasks(items)
-  const tabStatus = status === TaskStatusFilter.Completed ? TaskStatusFilter.Completed : TaskStatusFilter.Open
-  const pageIds = items.map((task) => task.id)
-  const selectedOnPage = pageIds.filter((id) => selectedIds.includes(id))
-  const allSelected = pageIds.length > 0 && selectedOnPage.length === pageIds.length
-  const someSelected = selectedOnPage.length > 0 && !allSelected
+  const activeFolder = folderId ? folderById.get(folderId) : undefined
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [dropHint, setDropHint] = useState<{ id: string; after: boolean } | null>(null)
 
-  function handlePageSizeChange(size: number) {
-    setPageSize(size)
-    setPage(1)
-  }
-
-  function toggleSelectAll(next: boolean) {
-    if (next) {
-      setSelectedIds((current) => [...new Set([...current, ...pageIds])])
-      return
-    }
-    const pageSet = new Set(pageIds)
-    setSelectedIds((current) => current.filter((id) => !pageSet.has(id)))
-  }
-
-  function toggleSelect(taskId: string, next: boolean) {
-    setSelectedIds((current) => {
-      if (next) {
-        return current.includes(taskId) ? current : [...current, taskId]
+  const tasks = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase('ru')
+    const filtered = (tasksQuery.data ?? []).filter((task) => {
+      const placed = placement.get(task.id)
+      if (folderId) {
+        if (placed !== folderId) return false
+      } else {
+        if (!includeSorted && placed) return false
+        if (view === 'mine' && task.assigneeId !== user?.id) return false
+        if (view === 'created' && task.createdBy !== user?.id) return false
       }
-      return current.filter((id) => id !== taskId)
+      if (!term) return true
+      return [task.title, task.orderNumber, task.customerName, task.assigneeName]
+        .join(' ')
+        .toLocaleLowerCase('ru')
+        .includes(term)
+    })
+    // Личный порядок: сначала новые (ещё не перетаскивались), затем по сохранённой позиции.
+    return filtered
+      .map((task, index) => ({ task, index, position: positions.get(task.id) }))
+      .sort((a, b) => {
+        if (a.position === undefined && b.position === undefined) return a.index - b.index
+        if (a.position === undefined) return -1
+        if (b.position === undefined) return 1
+        return a.position - b.position
+      })
+      .map((entry) => entry.task)
+  }, [tasksQuery.data, placement, folderId, includeSorted, view, user?.id, search, positions])
+
+  function handleDrop(event: DragEvent, target: TaskListItem) {
+    const draggedId = readDraggedTaskId(event)
+    const hint = dropHint
+    setDropHint(null)
+    setDragId(null)
+    if (!draggedId || draggedId === target.id) return
+    event.preventDefault()
+    const ids = tasks.map((task) => task.id).filter((id) => id !== draggedId)
+    const targetIndex = ids.indexOf(target.id)
+    if (targetIndex < 0) return
+    ids.splice(hint?.after ? targetIndex + 1 : targetIndex, 0, draggedId)
+    saveOrder.mutate(ids, {
+      onError: (error) => toast.error(getErrorMessage(error)),
     })
   }
 
-  function patchFilters(patch: Record<string, string | null>) {
-    const next = new URLSearchParams(searchParams)
-    for (const [key, value] of Object.entries(patch)) {
-      if (!value) {
-        next.delete(key)
-      } else if (value === 'all' && key !== 'status' && key !== 'assignee') {
-        // assignee=all оставляем в URL: дефолт без параметра — «мне», иначе «Все» сразу сбрасывается.
-        next.delete(key)
-      } else {
-        next.set(key, value)
-      }
+  const selected = tasks.find((task) => task.id === selectedId) ?? null
+
+  function patch(next: Record<string, string | null>) {
+    const params = new URLSearchParams(searchParams)
+    for (const [key, value] of Object.entries(next)) {
+      if (value === null) params.delete(key)
+      else params.set(key, value)
     }
-    setSearchParams(next, { replace: true })
-    setPage(1)
+    setSearchParams(params, { replace: true })
   }
 
-  function setAssignment(chip: AssignmentChip) {
-    setFromMe(chip === 'from_me')
-    if (chip === 'to_me' || (chip === 'all' && !canManageOthers)) {
-      patchFilters({ assignee: 'me' })
-      return
+  function select(task: TaskListItem) {
+    // На широком экране — карточка справа, на узком — выезжающая панель.
+    if (window.matchMedia('(min-width: 1024px)').matches) {
+      patch({ task: task.id })
+    } else {
+      setSheetTaskId(task.id)
     }
-    // «Все» и «От меня» — полный список; «От меня» дополнительно режется по createdBy.
-    patchFilters({ assignee: 'all' })
   }
 
-  function openTask(taskId: string) {
-    const next = new URLSearchParams(searchParams)
-    next.set('task', taskId)
-    setSearchParams(next, { replace: true })
-  }
-
-  const taskId = searchParams.get('task')
+  const title = activeFolder ? activeFolder.name : folderId ? 'Папка' : tasksViewLabels[view]
+  const subtitle = tasksQuery.isLoading
+    ? 'Загрузка…'
+    : `${tasks.length} ${showDone ? 'выполненных' : 'открытых'}${
+        !folderId ? (includeSorted ? ' · вместе с разложенными по папкам' : ' · без папки') : ''
+      }`
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-2">
-      <PageHeader title="Задачи" description="Назначения сотрудникам, сроки и контроль выполнения." />
+    <PhotoContext.Provider value={photos}>
+    <div className="flex min-h-[calc(100dvh-2rem)] w-full min-w-0 flex-col gap-4">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2.5">
+            {activeFolder ? (
+              <span className="size-3 rounded-[3px]" style={{ backgroundColor: activeFolder.color }} />
+            ) : null}
+            <span className="text-xl font-semibold tracking-tight">{title}</span>
+          </span>
+        }
+        description={subtitle}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-0.5 rounded-[11px] bg-card p-0.5 shadow-[0_1px_2px_rgba(33,37,41,.06)]">
+              {!folderId ? (
+                <>
+                  <IconToggle
+                    label="Только без папки"
+                    active={!includeSorted}
+                    onClick={() => patch({ sorted: null })}
+                  >
+                    <Inbox className="size-[17px]" aria-hidden="true" />
+                  </IconToggle>
+                  <IconToggle
+                    label="Все, вместе с разложенными по папкам"
+                    active={includeSorted}
+                    onClick={() => patch({ sorted: '1' })}
+                  >
+                    <Layers className="size-[17px]" aria-hidden="true" />
+                  </IconToggle>
+                  <span className="mx-0.5 h-5 w-px bg-[#DEE2E6]" aria-hidden="true" />
+                </>
+              ) : null}
+              <IconToggle
+                label={showDone ? 'Показать открытые' : 'Показать выполненные'}
+                active={showDone}
+                onClick={() => patch({ done: showDone ? null : '1', task: null })}
+              >
+                <CheckCheck className="size-[17px]" aria-hidden="true" />
+              </IconToggle>
+            </div>
+            <TaskFolderEditor
+              side="bottom"
+              nextSortOrder={folders.length}
+              trigger={
+                <button
+                  type="button"
+                  aria-label="Новая папка"
+                  title="Новая папка"
+                  className="flex size-[38px] items-center justify-center rounded-[9px] bg-card text-[#495057] shadow-[0_1px_2px_rgba(33,37,41,.06)] hover:bg-[#F8F9FA]"
+                >
+                  <FolderPlus className="size-[18px]" aria-hidden="true" />
+                </button>
+              }
+            />
+            <label className="flex h-[38px] w-56 items-center gap-2 rounded-[9px] border border-input bg-card px-3 text-sm">
+              <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Поиск задач"
+                aria-label="Поиск задач"
+                className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+              />
+            </label>
+            {canCreate ? (
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="flex h-[38px] items-center gap-1.5 rounded-[9px] bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                Новая задача
+              </button>
+            ) : null}
+          </div>
+        }
+      />
 
-      <div className="flex gap-1 border-b">
-        {statusTabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={cn(
-              'border-b-2 px-3 py-1.5 text-sm',
-              tabStatus === item.id
-                ? 'border-primary font-medium text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
-            onClick={() => {
-              setFromMe(false)
-              patchFilters({ status: item.id })
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
+      {foldersQuery.error || positionsQuery.error ? (
+        <p className="rounded-lg bg-[#FDF1F0] px-3 py-2 text-sm text-[#7A271A]">
+          Папки или порядок задач не загрузились: {getErrorMessage(foldersQuery.error ?? positionsQuery.error)}. Проверьте,
+          применено ли обновление базы.
+        </p>
+      ) : null}
+
+      {tasksQuery.error ? (
+        <ErrorState description={getErrorMessage(tasksQuery.error)} onRetry={() => void tasksQuery.refetch()} />
+      ) : null}
+
+      <div className="flex min-h-0 flex-1 gap-4">
+        <div className={cn(cardClass, 'flex w-full min-w-0 flex-col gap-0.5 self-start p-1.5 lg:w-[470px] lg:shrink-0')}>
+          {tasksQuery.isLoading ? <LoadingState label="Загрузка задач" className="min-h-40" /> : null}
+          {!tasksQuery.isLoading && tasks.length === 0 ? (
+            <EmptyState
+              className="border-0 bg-transparent py-10"
+              title={folderId ? 'В папке пусто' : 'Задач нет'}
+              description={
+                folderId
+                  ? 'Переложите сюда задачу кнопкой «В папку» в её карточке.'
+                  : includeSorted
+                    ? 'Здесь появятся задачи этого раздела.'
+                    : 'Все задачи разложены по папкам — или их пока нет.'
+              }
+            />
+          ) : null}
+          {tasks.map((task) => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              folder={includeSorted || folderId ? folderById.get(placement.get(task.id) ?? '') : undefined}
+              selected={task.id === selected?.id}
+              dragging={dragId === task.id}
+              dropHint={dropHint?.id === task.id ? (dropHint.after ? 'after' : 'before') : null}
+              onSelect={() => select(task)}
+              onDragStart={(event) => {
+                event.dataTransfer.setData(TASK_DRAG_MIME, task.id)
+                event.dataTransfer.effectAllowed = 'move'
+                setDragId(task.id)
+              }}
+              onDragEnd={() => {
+                setDragId(null)
+                setDropHint(null)
+              }}
+              onDragOver={(event) => {
+                if (!isTaskDrag(event)) return
+                event.preventDefault()
+                const rect = event.currentTarget.getBoundingClientRect()
+                const after = event.clientY > rect.top + rect.height / 2
+                if (dropHint?.id !== task.id || dropHint.after !== after) setDropHint({ id: task.id, after })
+              }}
+              onDrop={(event) => handleDrop(event, task)}
+            />
+          ))}
+        </div>
+
+        <div className="hidden min-w-0 flex-1 lg:block">
+          {selected ? (
+            <TaskPanel
+              key={selected.id}
+              task={selected}
+              folders={folders}
+              folderId={placement.get(selected.id) ?? null}
+              onEdit={() => setSheetTaskId(selected.id)}
+            />
+          ) : (
+            <div className={cn(cardClass, 'flex h-64 flex-col items-center justify-center gap-1 text-center')}>
+              <p className="text-sm font-medium">Выберите задачу</p>
+              <p className="text-sm text-muted-foreground">Карточка откроется здесь.</p>
+            </div>
+          )}
+        </div>
       </div>
 
-      <FilterBar
-        className="[&_[data-slot=select-trigger]]:min-w-[10rem] [&_[data-slot=select-trigger]]:shrink-0 sm:[&_[data-slot=select-trigger]]:min-w-0 sm:[&_[data-slot=select-trigger]]:flex-1 sm:[&_[data-slot=select-trigger]]:shrink [&>[data-slot=search-input]]:max-w-[16rem]"
-        end={
-          canCreate ? (
-            <Button type="button" onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" />
-              Задача
-            </Button>
-          ) : null
-        }
-      >
-        <SegmentedFilter
-          aria-label="Назначение"
-          value={assignmentChip}
-          inactiveValues={canManageOthers ? ['all'] : ['to_me']}
-          options={[
-            ...(canManageOthers ? [{ value: 'all' as const, label: 'Все' }] : []),
-            { value: 'to_me', label: 'Мне' },
-            { value: 'from_me', label: 'От меня' },
-          ]}
-          onChange={setAssignment}
-        />
-        <SearchInput
-          value={search}
-          onChange={(next) => {
-            setSearch(next)
-            setPage(1)
-          }}
-          label="Поиск задач"
-          placeholder="Название или номер заказа"
-          className={cn(
-            'min-w-[10rem] max-w-[16rem] flex-1',
-            search.trim().length > 0 &&
-              '[&_input]:border-primary [&_input]:bg-primary/5 [&_input]:ring-[3px] [&_input]:ring-primary/20 [&_svg]:text-primary',
-          )}
-        />
-        {canManageOthers ? (
-          <Select
-            value={assigneeSelectValue}
-            onValueChange={(value) => {
-              setFromMe(false)
-              const next = value === user?.id ? 'me' : value
-              patchFilters({ assignee: next })
-            }}
-          >
-            <SelectTrigger
-              aria-label="Исполнитель"
-              className={activeFilterControlClass(assigneeParam !== 'me', 'w-auto min-w-0 flex-1')}
-            >
-              <SelectValue placeholder="Исполнитель" />
-            </SelectTrigger>
-            <SelectContent searchable>
-              <SelectItem value="all">Все исполнители</SelectItem>
-              <SelectItem value="unassigned">Без исполнителя</SelectItem>
-              {(employees.data ?? []).map((employee) => (
-                <SelectItem key={employee.id} value={employee.id}>
-                  {employee.fullName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-        <Select
-          value={priority}
-          onValueChange={(value) => {
-            setPriority(value)
-            setPage(1)
-          }}
-        >
-          <SelectTrigger
-            aria-label="Приоритет"
-            className={activeFilterControlClass(priority !== 'all', 'w-auto min-w-0 flex-1')}
-          >
-            <SelectValue placeholder="Приоритет" />
-          </SelectTrigger>
-          <SelectContent searchable>
-            <SelectItem value="all">Все приоритеты</SelectItem>
-            {Object.values(TaskPriority).map((code) => (
-              <SelectItem key={code} value={code}>
-                {taskPriorityLabels[code]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={due} onValueChange={(value) => patchFilters({ due: value })}>
-          <SelectTrigger
-            aria-label="Срок"
-            className={activeFilterControlClass(due !== TaskDueFilter.All, 'w-auto min-w-0 flex-1')}
-          >
-            <SelectValue placeholder="Срок" />
-          </SelectTrigger>
-          <SelectContent searchable>
-            {Object.values(TaskDueFilter).map((code) => (
-              <SelectItem key={code} value={code}>
-                {taskDueFilterLabels[code]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={linked}
-          onValueChange={(value) => {
-            setLinked(value)
-            setPage(1)
-          }}
-        >
-          <SelectTrigger
-            aria-label="Связанный заказ"
-            className={activeFilterControlClass(linked !== TaskLinkedFilter.All, 'w-auto min-w-0 flex-1')}
-          >
-            <SelectValue placeholder="Заказ" />
-          </SelectTrigger>
-          <SelectContent searchable>
-            {Object.values(TaskLinkedFilter).map((code) => (
-              <SelectItem key={code} value={code}>
-                {taskLinkedFilterLabels[code]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </FilterBar>
-
-      {tasksQuery.isLoading || !filtersReady ? (
-        <LoadingState label="Загрузка задач" />
-      ) : tasksQuery.error ? (
-        <ErrorState description={getErrorMessage(tasksQuery.error)} />
-      ) : items.length === 0 ? (
-        <EmptyState title="Задач нет" description="Создайте задачу или измените фильтры." />
-      ) : (
-        <div className="space-y-2">
-          <TaskBulkActions
-            selectedIds={selectedIds}
-            tasks={items}
-            onClear={() => setSelectedIds([])}
-          />
-
-          <div className="space-y-3">
-            {groups.map((group, index) => (
-              <section key={group.id} className="space-y-1.5">
-                <div className="flex items-center justify-between gap-3">
-                  <h2
-                    className={cn(
-                      'text-sm font-semibold',
-                      group.id === 'overdue' ? 'text-destructive' : 'text-foreground',
-                    )}
-                  >
-                    {group.label}
-                    <span className="ml-1.5 font-normal text-muted-foreground">· {group.items.length}</span>
-                  </h2>
-                  {index === 0 && canSelect ? (
-                    <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-                      <Checkbox
-                        checked={allSelected ? true : someSelected ? 'indeterminate' : false}
-                        onCheckedChange={(value) => toggleSelectAll(value === true)}
-                        aria-label="Выбрать все на странице"
-                      />
-                      Выбрать все
-                      {selectedIds.length > 0 ? (
-                        <span className="tabular-nums">· {formatInteger(selectedIds.length)}</span>
-                      ) : null}
-                    </label>
-                  ) : null}
-                </div>
-                <div className="space-y-1">
-                  {group.items.map((task) => (
-                    <TaskListCard
-                      key={task.id}
-                      task={task}
-                      onOpen={openTask}
-                      selected={canSelect ? selectedIds.includes(task.id) : undefined}
-                      onSelectedChange={
-                        canSelect ? (next) => toggleSelect(task.id, next) : undefined
-                      }
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            {!fromMe && total > 0 ? (
-              <p className="text-sm text-muted-foreground">Всего — {formatInteger(total)}</p>
-            ) : (
-              <span />
-            )}
-            <ListPagination
-              page={page}
-              pageCount={pageCount}
-              onPageChange={setPage}
-              pageSize={pageSize}
-              onPageSizeChange={handlePageSizeChange}
-              className="justify-end sm:ml-auto"
-            />
-          </div>
-        </div>
-      )}
-
-      <CreateTaskDialog open={createOpen} onOpenChange={setCreateOpen} />
+      {canCreate ? <CreateTaskDialog open={createOpen} onOpenChange={setCreateOpen} /> : null}
       <TaskDetailSheet
-        taskId={taskId}
-        open={Boolean(taskId)}
+        taskId={sheetTaskId}
+        open={Boolean(sheetTaskId)}
         onOpenChange={(open) => {
-          if (!open) {
-            const next = new URLSearchParams(searchParams)
-            next.delete('task')
-            setSearchParams(next, { replace: true })
-          }
+          if (!open) setSheetTaskId(null)
         }}
       />
+    </div>
+    </PhotoContext.Provider>
+  )
+}
+
+function TaskRow({
+  task,
+  folder,
+  selected,
+  dragging,
+  dropHint,
+  onSelect,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+}: {
+  task: TaskListItem
+  folder: TaskFolder | undefined
+  selected: boolean
+  dragging: boolean
+  dropHint: 'before' | 'after' | null
+  onSelect: () => void
+  onDragStart: (event: DragEvent<HTMLDivElement>) => void
+  onDragEnd: () => void
+  onDragOver: (event: DragEvent<HTMLDivElement>) => void
+  onDrop: (event: DragEvent<HTMLDivElement>) => void
+}) {
+  const openSheet = useOpenEntitySheet()
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      draggable
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect()
+        }
+      }}
+      className={cn(
+        'group/row relative flex cursor-pointer items-start gap-2.5 rounded-[10px] py-2.5 pr-3.5 pl-1.5 text-left transition-colors',
+        selected ? 'bg-[#E7F0FB] shadow-[inset_0_0_0_1px_#BCD3F0]' : 'hover:bg-[#F8F9FA]',
+        dragging && 'opacity-40',
+      )}
+    >
+      {dropHint ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute right-2 left-2 h-0.5 rounded-full bg-primary',
+            dropHint === 'before' ? '-top-px' : '-bottom-px',
+          )}
+        />
+      ) : null}
+      <GripVertical
+        className="mt-1 size-3.5 shrink-0 cursor-grab text-[#ADB5BD] opacity-0 transition-opacity group-hover/row:opacity-100"
+        aria-hidden="true"
+      />
+      {/* Слева — кто поставил задачу; галочка «выполнено» — справа. */}
+      <span className="mt-0.5">
+        <PersonAvatar id={task.createdBy} name={task.createdByName} size={26} label="Поставил" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className={cn('truncate text-[14.5px] font-medium', task.completed && 'text-muted-foreground line-through')}>
+          {task.title}
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-muted-foreground">
+          {folder ? (
+            <span
+              className="size-[7px] shrink-0 rounded-[2px]"
+              style={{ backgroundColor: folder.color }}
+              title={folder.name}
+              aria-label={`Папка ${folder.name}`}
+              role="img"
+            />
+          ) : null}
+          {task.orderId ? (
+            <>
+              <button
+                type="button"
+                className="shrink-0 font-semibold text-primary hover:underline"
+                title={`Открыть заказ ${task.orderNumber}`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  if (task.orderId) openSheet('order', task.orderId)
+                }}
+              >
+                {task.orderNumber}
+              </button>
+              <span aria-hidden="true">·</span>
+            </>
+          ) : null}
+          <span className="truncate">{task.customerName || (task.orderId ? '' : 'без заказа')}</span>
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-3 self-center">
+        <span className={cn('text-[12.5px] font-semibold', dueTone(task))}>{dueLabel(task)}</span>
+        <span
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <TaskCompleteControl task={task} />
+        </span>
+      </span>
+    </div>
+  )
+}
+
+function MetaCell({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-start gap-2.5 rounded-xl bg-[#F8F9FA] px-3.5 py-3">
+      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-card text-[#495057] shadow-[0_1px_2px_rgba(33,37,41,.08)]">
+        {icon}
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">{label}</span>
+        {children}
+      </span>
+    </div>
+  )
+}
+
+function TaskPanel({
+  task,
+  folders,
+  folderId,
+  onEdit,
+}: {
+  task: TaskListItem
+  folders: TaskFolder[]
+  folderId: string | null
+  onEdit: () => void
+}) {
+  const detail = useTask(task.id)
+  const setFolder = useSetTaskFolder()
+  const folder = folders.find((item) => item.id === folderId)
+  const body = detail.data?.body ?? task.body
+  const highPriority = task.priority === 'high'
+
+  async function moveTo(nextFolderId: string | null) {
+    try {
+      await setFolder.mutateAsync({ taskId: task.id, folderId: nextFolderId })
+      const target = folders.find((item) => item.id === nextFolderId)
+      toast.success(target ? `Задача в папке «${target.name}»` : 'Задача убрана из папки')
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    }
+  }
+
+  return (
+    <section
+      className={cn(cardClass, 'sticky top-4 flex flex-col overflow-hidden shadow-[0_2px_8px_rgba(33,37,41,.08)]')}
+      aria-label="Карточка задачи"
+    >
+      <div className="flex flex-col gap-3 border-b border-[#E9ECEF] bg-[#F8F9FA] px-6 pt-4 pb-5">
+        <div className="flex flex-wrap items-center gap-2.5 text-[12.5px] text-muted-foreground">
+          {folder ? (
+            <span className="inline-flex items-center gap-1.5 rounded-[7px] bg-card px-2 py-0.5 font-medium text-[#343A40] shadow-[0_0_0_1px_#DEE2E6]">
+              <span className="size-2 rounded-[2px]" style={{ backgroundColor: folder.color }} />
+              {folder.name}
+            </span>
+          ) : (
+            <span className="rounded-[7px] border border-dashed border-[#CED4DA] px-2 py-0.5">Без папки</span>
+          )}
+          <span>
+            Поставил <span className="font-medium text-[#495057]">{task.createdByName || '—'}</span> ·{' '}
+            {formatDate(task.createdAt)}
+          </span>
+        </div>
+        <div className="flex items-start gap-3">
+          <span className="mt-1.5">
+            <TaskCompleteControl task={task} />
+          </span>
+          <h2
+            className={cn(
+              'text-[22px] leading-snug font-bold break-words text-[#212529]',
+              task.completed && 'text-muted-foreground line-through',
+            )}
+          >
+            {task.title}
+          </h2>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-5 px-6 py-5">
+        <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-3">
+          <MetaCell icon={<UserRound className="size-4" aria-hidden="true" />} label="Исполнитель">
+            <span className="flex min-w-0 items-center gap-2 text-[15px] font-semibold">
+              <PersonAvatar id={task.assigneeId} name={task.assigneeName} size={22} />
+              <span className="truncate">{task.assigneeName || 'Не назначен'}</span>
+            </span>
+          </MetaCell>
+          <MetaCell icon={<CalendarDays className="size-4" aria-hidden="true" />} label="Срок">
+            <span className={cn('text-[15px] font-semibold', dueTone(task))}>{dueLabel(task)}</span>
+          </MetaCell>
+          <MetaCell icon={<Flag className="size-4" aria-hidden="true" />} label="Приоритет">
+            <span className={cn('text-[15px] font-semibold', highPriority && 'text-[#B4430A]')}>
+              {taskPriorityLabels[task.priority]}
+            </span>
+          </MetaCell>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">Описание</span>
+          {body ? (
+            <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap text-[#212529]">{body}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Описания нет.</p>
+          )}
+        </div>
+
+        {task.orderId ? (
+          <OrderBlock orderId={task.orderId} fallbackNumber={task.orderNumber} fallbackCustomer={task.customerName} />
+        ) : null}
+
+        <div className="flex flex-wrap gap-2 border-t border-[#E9ECEF] pt-4">
+          <TaskCompleteControl task={task} variant="button" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                disabled={setFolder.isPending}
+                className="flex h-9 items-center gap-1.5 rounded-[9px] border border-[#CED4DA] bg-card px-3.5 text-sm font-medium hover:bg-[#F8F9FA]"
+              >
+                <FolderInput className="size-4 text-muted-foreground" aria-hidden="true" />
+                В папку…
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-52">
+              {folders.length === 0 ? (
+                <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                  Папок пока нет — создайте кнопкой с папкой вверху или в меню слева.
+                </p>
+              ) : null}
+              {folders.map((item) => (
+                <DropdownMenuItem key={item.id} disabled={item.id === folderId} onSelect={() => void moveTo(item.id)}>
+                  <span className="size-2 rounded-[2px]" style={{ backgroundColor: item.color }} />
+                  {item.name}
+                </DropdownMenuItem>
+              ))}
+              {folderId ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => void moveTo(null)}>Убрать из папки</DropdownMenuItem>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <button
+            type="button"
+            onClick={onEdit}
+            className="h-9 rounded-[9px] border border-[#CED4DA] bg-card px-3.5 text-sm font-medium hover:bg-[#F8F9FA]"
+          >
+            Изменить
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function OrderBlock({
+  orderId,
+  fallbackNumber,
+  fallbackCustomer,
+}: {
+  orderId: string
+  fallbackNumber: string
+  fallbackCustomer: string
+}) {
+  const openSheet = useOpenEntitySheet()
+  const order = useOrder(orderId)
+  const data = order.data
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">Заказ</span>
+      <button
+        type="button"
+        onClick={() => openSheet('order', orderId)}
+        className="flex items-center gap-3.5 rounded-xl border border-[#CED4DA] bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(33,37,41,.05)] transition-colors hover:border-[#ADB5BD] hover:bg-[#F8F9FA]"
+      >
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-[#343A40]">
+          <FileText className="size-[18px] text-white" aria-hidden="true" />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-base font-bold">{data?.number || fallbackNumber}</span>
+            {data?.statusName ? (
+              <OrderStatusBadge code={data.statusCode} name={data.statusName} className="text-[11px]" />
+            ) : null}
+          </span>
+          {data?.deviceLabel ? <span className="truncate text-[13.5px] text-[#343A40]">{data.deviceLabel}</span> : null}
+          <span className="truncate text-[13px] text-muted-foreground">{data?.customerName || fallbackCustomer}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 rounded-lg bg-[#E7F0FB] px-2.5 py-1.5 text-[13px] font-semibold text-primary">
+          Открыть
+          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+        </span>
+      </button>
     </div>
   )
 }

@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { ExternalLink, History, X } from 'lucide-react'
+import { useCallback, useState, type ReactNode } from 'react'
+import { ExternalLink, History, UserSquare2, Wrench, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { EntitySheetLink } from '@/components/shared/EntitySheetLink'
@@ -27,7 +27,7 @@ import { useAssembly, useSaveAssemblyParts } from '../hooks/use-assembly'
 import { AssemblyPartsDraftProvider, useAssemblyPartsDraft } from '../lib/assembly-parts-draft'
 import { getAssembly, type AssemblyDetail } from '../services/assembly-service'
 import { AssemblyActivityFeed } from './AssemblyActivityFeed'
-import { AssemblyCompletenessBadge } from './AssemblyCompletenessBadge'
+import { AssemblyCompletenessBar } from './AssemblyCompletenessBar'
 import { AssemblyPartsBlock } from './AssemblyPartsBlock'
 import { AssemblyPrintButton } from './AssemblyPrintButton'
 
@@ -56,7 +56,7 @@ function AssemblyDetailSheetContent({ orderId }: { orderId: string }) {
     <SheetContent
       side="right"
       showCloseButton={false}
-      className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,72rem)]"
+      className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,80rem)]"
     >
       <SheetHeader className="sr-only">
         <SheetTitle>Сборка заказа</SheetTitle>
@@ -118,94 +118,83 @@ function AssemblyDetailCard({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="truncate text-lg font-semibold tracking-tight">
-              Сборка заказа {assembly.number}
-            </h2>
-            <AssemblyCompletenessBadge pct={completenessPct} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <EntitySheetLink
-              kind="order"
-              id={assembly.id}
-              className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-            >
-              Открыть заказ
-              <ExternalLink className="size-3.5" />
-            </EntitySheetLink>
-            <AssemblyPrintButton
-              assembly={{
-                ...assembly,
-                completenessPct,
-                parts: parts.map((part) => ({
-                  id: part.serverId ?? part.key,
-                  name: part.name,
-                  qtyRequired: part.qtyRequired,
-                  qtyCollected: part.qtyCollected,
-                  comment: part.comment,
-                  sortOrder: part.sortOrder,
-                  createdAt: '',
-                  updatedAt: '',
-                })),
-              }}
-            />
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <IconActionButton
-            className="lg:hidden"
-            label="История"
-            onClick={() => onHistoryOpenChange(true)}
-          >
-            <History className="size-4" />
-          </IconActionButton>
-          <SheetClose asChild>
-            <IconActionButton label="Закрыть">
-              <X className="size-4" />
-            </IconActionButton>
-          </SheetClose>
-        </div>
-      </div>
-
       <div className="flex min-h-0 flex-1">
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4">
-          <div className="mx-auto max-w-3xl space-y-5">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <ReadonlyCard
-                title="Прибор"
-                name={assembly.deviceLabel || '—'}
-                detail={serial || undefined}
-              />
-              <ReadonlyCard title="Клиент" name={assembly.customerName || '—'} />
+        {/* Как в карточке заказа: светлая подложка, содержимое в белой карточке, история справа серая. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F8F9FA]">
+          <header className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 pb-3 sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <h2 className="truncate text-xl font-semibold tracking-tight">Сборка заказа {assembly.number}</h2>
+              <AssemblyCompletenessBar pct={completenessPct} className="w-44" />
             </div>
-
-            <section className="rounded-lg border bg-background p-3">
-              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                Заключение
-              </p>
-              <p
-                className={cn(
-                  'mt-1 whitespace-pre-wrap text-sm',
-                  !assembly.conclusion && 'text-muted-foreground',
-                )}
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <EntitySheetLink
+                kind="order"
+                id={assembly.id}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#CED4DA] bg-card px-3 text-sm font-medium text-foreground hover:bg-[#F1F3F5]"
               >
-                {assembly.conclusion || 'Заключение диагностики не заполнено.'}
-              </p>
-            </section>
+                Открыть заказ
+                <ExternalLink className="size-3.5 text-muted-foreground" />
+              </EntitySheetLink>
+              <AssemblyPrintButton
+                assembly={{
+                  ...assembly,
+                  completenessPct,
+                  parts: parts.map((part) => ({
+                    id: part.serverId ?? part.key,
+                    name: part.name,
+                    qtyRequired: part.qtyRequired,
+                    qtyCollected: part.qtyCollected,
+                    comment: part.comment,
+                    sortOrder: part.sortOrder,
+                    createdAt: '',
+                    updatedAt: '',
+                  })),
+                }}
+              />
+              <IconActionButton className="lg:hidden" label="История" onClick={() => onHistoryOpenChange(true)}>
+                <History className="size-4" />
+              </IconActionButton>
+              <SheetClose asChild>
+                <IconActionButton label="Закрыть">
+                  <X className="size-4" />
+                </IconActionButton>
+              </SheetClose>
+            </div>
+          </header>
 
-            <AssemblyPartsBlock />
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
+            <div className="flex flex-col gap-5 rounded-[14px] bg-card px-4 py-4 shadow-[0_1px_3px_rgba(33,37,41,.08),0_0_0_1px_#E9ECEF] sm:px-5">
+              <div className="grid divide-y divide-[#DEE2E6] border-y border-[#DEE2E6] md:grid-cols-2 md:divide-x md:divide-y-0">
+                <InfoCell icon={<Wrench className="size-3.5" aria-hidden="true" />} title="Прибор">
+                  <p className="truncate text-sm font-semibold">{assembly.deviceLabel || '—'}</p>
+                  {serial ? <p className="truncate text-xs text-muted-foreground">{serial}</p> : null}
+                </InfoCell>
+                <InfoCell icon={<UserSquare2 className="size-3.5" aria-hidden="true" />} title="Клиент">
+                  <p className="truncate text-sm font-semibold">{assembly.customerName || '—'}</p>
+                </InfoCell>
+              </div>
+
+              <section className="flex flex-col gap-1">
+                <p className="text-[11.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+                  Заключение
+                </p>
+                <p className={cn('text-sm whitespace-pre-wrap', !assembly.conclusion && 'text-muted-foreground')}>
+                  {assembly.conclusion || 'Заключение диагностики не заполнено.'}
+                </p>
+              </section>
+
+              <AssemblyPartsBlock />
+            </div>
           </div>
         </div>
 
-        <aside className="hidden w-[22rem] shrink-0 border-l lg:flex lg:flex-col">
+        <aside className="hidden w-96 shrink-0 border-l bg-background lg:flex lg:flex-col xl:w-[440px]">
           <AssemblyActivityFeed orderId={assembly.id} orderNumber={assembly.number} />
         </aside>
       </div>
 
       {canEdit && (dirty || saving) ? (
-        <footer className="flex items-center justify-between gap-3 border-t px-4 py-3">
+        <footer className="flex items-center justify-between gap-3 border-t bg-[#F8F9FA] px-4 py-3 sm:px-6">
           <Button
             type="button"
             disabled={saving || !dirty}
@@ -240,20 +229,14 @@ function AssemblyDetailCard({
   )
 }
 
-function ReadonlyCard({
-  title,
-  name,
-  detail,
-}: {
-  title: string
-  name: string
-  detail?: string
-}) {
+function InfoCell({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg border bg-background p-3">
-      <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{title}</p>
-      <p className="mt-1 truncate text-sm font-medium">{name}</p>
-      {detail ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{detail}</p> : null}
+    <div className="flex min-w-0 items-start gap-2 px-3 py-2.5">
+      <span className="mt-[1px] shrink-0 text-[#6C757D]">{icon}</span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="text-[11.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{title}</p>
+        {children}
+      </div>
     </div>
   )
 }

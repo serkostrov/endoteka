@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { UseFormReturn } from 'react-hook-form'
 
@@ -43,6 +43,8 @@ type ItemFieldsProps = {
   hideDescription?: boolean
   /** Сетка как в карточке: 2 колонки. */
   layout?: 'form' | 'card'
+  /** Что показать сразу под галочкой «Постоянный товар» (галочка закупки). */
+  afterPermanent?: ReactNode
 }
 
 type CreateKind = 'category' | 'unit'
@@ -56,6 +58,7 @@ export function ItemFields({
   hideBarcode = false,
   hideDescription = false,
   layout = 'form',
+  afterPermanent,
 }: ItemFieldsProps) {
   const name = form.watch('name')
   const debouncedName = useDebouncedValue(name.trim(), INVENTORY_SEARCH_DEBOUNCE_MS)
@@ -262,6 +265,8 @@ export function ItemFields({
           </FormItem>
         )}
       />
+
+      {afterPermanent}
 
       {card ? (
         <div className="grid gap-3 sm:grid-cols-2">

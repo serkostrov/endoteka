@@ -351,7 +351,7 @@ function OrderPartiesEditor({
   }
 
   return (
-    <div className="grid w-full gap-2.5 md:grid-cols-2">
+    <div className="grid w-full divide-y divide-[#DEE2E6] border-y border-[#DEE2E6] md:grid-cols-2 md:divide-x md:divide-y-0">
       <DevicePicker
         framed
         label="Прибор"

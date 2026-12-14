@@ -8,7 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useCreateDocument, useDocumentTemplates } from '@/features/documents/hooks/use-documents'
 import { openPrintWindow, printDocumentsInWindow } from '@/features/documents/print-documents'
 import { getDocument } from '@/features/documents/services/documents-service'
-import { useHasPermission } from '@/features/auth'
+import { useCurrentUser, useHasPermission } from '@/features/auth'
+import { printTemplatesStorageKey, readLastTemplates, saveLastTemplates } from '../lib/print-template-memory'
 import { DocumentSourceType, sourceTypeForTemplate } from '@/lib/constants/documents'
 import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
@@ -26,7 +27,10 @@ export function OrderPrintMenu({ orderId }: OrderPrintMenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null)
-  const [selected, setSelected] = useState<string[]>([])
+  const user = useCurrentUser()
+  const storageKey = printTemplatesStorageKey(user?.id)
+  // Последние отправленные на печать шаблоны — запоминаются у каждого сотрудника.
+  const [selected, setSelected] = useState<string[]>(() => readLastTemplates(storageKey))
   const [pending, setPending] = useState(false)
 
   useLayoutEffect(() => {
@@ -54,7 +58,9 @@ export function OrderPrintMenu({ orderId }: OrderPrintMenuProps) {
   }
 
   async function handlePrint() {
-    if (selected.length === 0 || !canCreate) {
+    // Шаблоны, которые с прошлого раза удалили, пропускаем.
+    const ids = selected.filter((id) => templates.some((template) => template.id === id))
+    if (ids.length === 0 || !canCreate) {
       return
     }
 
@@ -67,7 +73,7 @@ export function OrderPrintMenu({ orderId }: OrderPrintMenuProps) {
     setPending(true)
     try {
       const documents = []
-      for (const templateId of selected) {
+      for (const templateId of ids) {
         const id = await create.mutateAsync({
           templateId,
           sourceType: DocumentSourceType.Order,
@@ -76,8 +82,8 @@ export function OrderPrintMenu({ orderId }: OrderPrintMenuProps) {
         documents.push(await getDocument(id))
       }
       await printDocumentsInWindow(popup, documents)
+      saveLastTemplates(storageKey, ids)
       setOpen(false)
-      setSelected([])
     } catch (error) {
       popup.close()
       toast.error(getErrorMessage(error))
@@ -156,3 +162,4 @@ function handleScrollableWheel(event: WheelEvent<HTMLDivElement>) {
   event.stopPropagation()
   el.scrollTop += event.deltaY
 }
+

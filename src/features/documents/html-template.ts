@@ -460,7 +460,7 @@ function resolveBarcodeType(raw: string | null | undefined): BarcodeType {
 export async function buildQrMap(values: string[]) {
   const entries = await Promise.all(
     values.map(async (value) => {
-      const url = await QRCode.toDataURL(value, { margin: 1, width: 160, errorCorrectionLevel: 'M' })
+      const url = await QRCode.toDataURL(value, { margin: 1, width: 480, errorCorrectionLevel: 'M' })
       return [value, url] as const
     }),
   )
@@ -487,7 +487,13 @@ export function embedVisualCodes(html: string, qrMap: Record<string, string>) {
     image.setAttribute('src', src)
     image.setAttribute('alt', code)
     image.setAttribute('class', 'doc-qr-image')
+    // Размер QR из шаблона (мм), если задан.
+    const sizeMm = Number(node.getAttribute('data-size'))
+    if (Number.isFinite(sizeMm) && sizeMm >= 8 && sizeMm <= 80) {
+      image.setAttribute('style', `width: ${sizeMm}mm; height: ${sizeMm}mm;`)
+    }
     node.replaceWith(image)
+    centerInlineWithQr(image)
   }
 
   for (const node of root.querySelectorAll('.doc-barcode')) {
@@ -515,6 +521,28 @@ export function embedVisualCodes(html: string, qrMap: Record<string, string>) {
   }
 
   return root.innerHTML
+}
+
+/**
+ * Текст и QR в одной строке выравниваем по центру друг относительно друга
+ * (иначе крупный номер «прилипает» к верху, а QR — к низу ячейки).
+ */
+function centerInlineWithQr(image: Element) {
+  const parent = image.parentElement
+  if (!parent || parent.id === 'root') {
+    return
+  }
+  const tag = parent.tagName
+  const inline = tag === 'SPAN' || tag === 'B' || tag === 'STRONG' || tag === 'EM' || tag === 'I'
+  const textAlign = (parent.closest('[style*="text-align"]')?.getAttribute('style') ?? '').match(
+    /text-align\s*:\s*(left|center|right|justify)/i,
+  )?.[1]
+  const justify = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
+  const extra = inline
+    ? 'display: inline-flex; align-items: center; column-gap: 0.25em; vertical-align: middle;'
+    : `display: flex; align-items: center; justify-content: ${justify}; column-gap: 0.25em; flex-wrap: wrap;`
+  const current = parent.getAttribute('style') ?? ''
+  parent.setAttribute('style', current ? `${current.replace(/;?\s*$/, ';')} ${extra}` : extra)
 }
 
 function withLiveDocumentValues(values: Record<string, string>): Record<string, string> {

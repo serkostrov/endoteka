@@ -1,4 +1,5 @@
 import { toAppError } from '@/lib/errors'
+import { publicAvatarUrl } from '@/features/auth/services/auth-service'
 import { getSupabase } from '@/lib/supabase/client'
 import { invokeEdgeFunction } from '@/lib/supabase/invoke-function'
 import type { UserAccountRow } from '@/types/database'
@@ -101,6 +102,27 @@ export async function listActiveEmployees(): Promise<ActiveEmployee[]> {
     id: row.id,
     fullName: row.full_name || row.email,
     email: row.email,
+  }))
+}
+
+export type EmployeeAvatar = {
+  id: string
+  fullName: string
+  avatarUrl: string | null
+}
+
+/** Фото и имена сотрудников для аватаров в истории заказа. */
+export async function listEmployeeAvatars(): Promise<EmployeeAvatar[]> {
+  const { data, error } = await getSupabase().rpc('list_employee_avatars')
+
+  if (error) {
+    throw toAppError(error, 'Не удалось загрузить фото сотрудников.')
+  }
+
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    fullName: row.full_name,
+    avatarUrl: publicAvatarUrl(row.avatar_path),
   }))
 }
 

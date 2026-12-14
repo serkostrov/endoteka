@@ -101,7 +101,7 @@ export type OrderTransition = {
 export type OrderAttachment = {
   id: string
   orderId: string
-  kind: 'photo' | 'pdf' | 'url'
+  kind: 'photo' | 'pdf' | 'url' | 'file'
   filePath: string | null
   fileName: string | null
   mimeType: string | null
@@ -112,6 +112,8 @@ export type OrderAttachment = {
   createdByName: string
   createdAt: string
   signedUrl: string | null
+  /** Уменьшенная копия фото для миниатюр (полный файл грузится только при открытии). */
+  thumbUrl: string | null
 }
 
 export type CreateOrderInput = {
@@ -220,6 +222,7 @@ function mapAttachment(
   row: OrderAttachmentRow,
   signedUrl: string | null,
   createdByName: string,
+  thumbUrl: string | null = null,
 ): OrderAttachment {
   return {
     id: row.id,
@@ -235,6 +238,7 @@ function mapAttachment(
     createdByName,
     createdAt: row.created_at,
     signedUrl,
+    thumbUrl,
   }
 }
 
@@ -275,7 +279,9 @@ export async function listOrders(filters: OrderListFilters): Promise<OrderListRe
   }
 
   if (filters.groupId !== 'all') {
-    query = query.eq('device_group_id', filters.groupId)
+    // Несколько групп через запятую — так рабочий стол открывает «направление» (гибкая/жёсткая эндоскопия).
+    const groupIds = filters.groupId.split(',').map((id) => id.trim()).filter(Boolean)
+    query = groupIds.length > 1 ? query.in('device_group_id', groupIds) : query.eq('device_group_id', filters.groupId)
   }
 
   const brandIds =
@@ -561,6 +567,25 @@ async function signedUrlFor(filePath: string | null) {
   return data.signedUrl
 }
 
+/** Размер миниатюры (px): хватает для плиток 56–64 px на экранах с высокой плотностью. */
+const THUMB_SIZE = 192
+
+async function thumbUrlFor(filePath: string | null) {
+  if (!filePath) {
+    return null
+  }
+  const { data, error } = await getSupabase()
+    .storage
+    .from(ORDER_ATTACHMENTS_BUCKET)
+    .createSignedUrl(filePath, 3600, {
+      transform: { width: THUMB_SIZE, height: THUMB_SIZE, resize: 'cover', quality: 70 },
+    })
+  if (error) {
+    return null
+  }
+  return data.signedUrl
+}
+
 export async function listOrderAttachments(orderId: string): Promise<OrderAttachment[]> {
   const supabase = getSupabase()
   const { data, error } = await supabase
@@ -585,9 +610,13 @@ export async function listOrderAttachments(orderId: string): Promise<OrderAttach
   }
 
   return Promise.all(
-    rows.map(async (row) =>
-      mapAttachment(row, await signedUrlFor(row.file_path), names.get(row.created_by ?? '') ?? ''),
-    ),
+    rows.map(async (row) => {
+      const [signed, thumb] = await Promise.all([
+        signedUrlFor(row.file_path),
+        row.kind === 'photo' ? thumbUrlFor(row.file_path) : Promise.resolve(null),
+      ])
+      return mapAttachment(row, signed, names.get(row.created_by ?? '') ?? '', thumb)
+    }),
   )
 }
 
@@ -622,10 +651,22 @@ function resolveOrderUploadMime(file: File): string {
   if (name.endsWith('.pdf')) {
     return 'application/pdf'
   }
+  if (name.endsWith('.docx')) {
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  }
+  if (name.endsWith('.doc')) {
+    return 'application/msword'
+  }
+  if (name.endsWith('.xlsx')) {
+    return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  }
+  if (name.endsWith('.xls')) {
+    return 'application/vnd.ms-excel'
+  }
 
   throw toAppError(
-    { message: 'Можно загрузить только фото или PDF.' },
-    'Можно загрузить только фото или PDF.',
+    { message: 'Можно загрузить фото, PDF, Word или Excel.' },
+    'Можно загрузить фото, PDF, Word или Excel.',
   )
 }
 

@@ -12,6 +12,8 @@ import { APP_NAME } from '@/lib/constants/app'
 import { Permission } from '@/lib/constants/permissions'
 import { routes } from '@/lib/constants/routes'
 
+import { MiddleClickCopy } from '@/components/shared/MiddleClickCopy'
+
 import { AppChromeProvider } from './app-chrome-context'
 import { AppSidebar } from './AppSidebar'
 import { SheetStackHost, SheetStackProvider } from '@/app/sheet-stack'
@@ -52,6 +54,7 @@ export function AppLayout() {
 
   return (
     <AppChromeProvider value={chromeValue}>
+      <MiddleClickCopy />
       <div className="flex h-svh overflow-hidden bg-background print:h-auto print:overflow-visible">
         <a
           href="#main-content"

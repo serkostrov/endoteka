@@ -196,16 +196,23 @@ function createInit(
     height: '100%',
     min_height: 240,
     plugins: 'table image lists link code fullscreen preview searchreplace',
+    // Две строки инструментов, всё видно сразу — без кнопки «…».
     toolbar: isLabel
-      ? 'undo redo | fontfamily fontsize doclineheight | bold italic underline | alignleft aligncenter alignright | placeholders logo qrcode barcode labelpreset | code fullscreen'
-      : 'undo redo | fontfamily fontsize doclineheight blockspacing | forecolor backcolor | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist | table image hr | placeholders tablefields logo qrcode barcode | code fullscreen',
+      ? [
+          'undo redo | fontfamily fontsize doclineheight | bold italic underline | alignleft aligncenter alignright',
+          'placeholders logo qrcode barcode labelpreset | code fullscreen',
+        ]
+      : [
+          'undo redo | fontfamily fontsize doclineheight blockspacing | forecolor backcolor | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist',
+          'table cellvalign image hr | placeholders tablefields logo qrcode barcode | code fullscreen',
+        ],
     font_family_formats:
       'Sans-Serif=Arial,Helvetica,sans-serif; Serif=Times New Roman,Times,serif; Narrow=Arial Narrow,sans-serif; Consolas=Consolas,monospace',
     font_size_formats: isLabel
       ? '6pt 6.5pt 7pt 8pt 9pt 10pt 11pt 12pt 14pt'
       : '8pt 10pt 11pt 12pt 14pt 18pt 24pt 36pt',
     line_height_formats: '1 1.15 1.5 2 2.5 3',
-    toolbar_mode: 'sliding',
+    toolbar_mode: 'wrap',
     contextmenu: 'blockspacing table image link',
     skin_url: 'default',
     content_css: false,
@@ -232,7 +239,7 @@ function createInit(
     format_noneditable_selector: 'div[data-doc-page-gap]',
     noneditable_class: 'mceNonEditable',
     extended_valid_elements:
-      'span[class|contenteditable|data-code|data-field|data-date-format|data-mce-cef-wrappable|style]',
+      'span[class|contenteditable|data-code|data-field|data-date-format|data-size|data-mce-cef-wrappable|style]',
     setup: (editor: TinyMCEEditor) => {
       registerTablePropsDialog(editor)
       registerLineHeightControl(editor)
@@ -740,25 +747,81 @@ function registerExtras(
   }
 
   editor.ui.registry.addButton('logo', {
-    text: 'Логотип',
+    text: 'Изображение',
     icon: 'image',
-    tooltip: 'Загрузить логотип с компьютера',
+    tooltip: 'Вставить изображение с компьютера (логотип, печать, подпись)',
     onAction: () => openImageDialog({ mode: 'logo' }),
   })
 
   const codeField = isLabel ? 'item.barcode' : 'order.number'
-  editor.ui.registry.addButton('qrcode', {
-    text: 'QR',
-    tooltip: isLabel ? 'QR из штрихкода позиции' : 'QR-код из поля',
-    onAction: () => {
-      editor.insertContent(
-        `<span class="doc-qr" data-code="{{${codeField}}}" contenteditable="false">QR {{${codeField}}}</span>&nbsp;`,
-      )
+  // Выравнивание текста в ячейке таблицы по вертикали (как в Word): сверху / по центру / снизу.
+  const setCellVerticalAlign = (value: 'top' | 'middle' | 'bottom') => {
+    const selected = editor.dom.select('td[data-mce-selected], th[data-mce-selected]')
+    const current = editor.selection.getNode()?.closest?.('td, th')
+    const cells = selected.length > 0 ? selected : current ? [current] : []
+    if (cells.length === 0) {
+      editor.notificationManager.open({ text: 'Поставьте курсор в ячейку таблицы.', type: 'info', timeout: 2500 })
+      return
+    }
+    editor.undoManager.transact(() => {
+      for (const cell of cells) {
+        editor.dom.setStyle(cell, 'vertical-align', value)
+      }
+    })
+    editor.nodeChanged()
+  }
+  editor.ui.registry.addMenuButton('cellvalign', {
+    text: 'Ячейка ⇅',
+    tooltip: 'Текст в ячейке по вертикали',
+    fetch: (callback) => {
+      callback([
+        { type: 'menuitem', text: 'Сверху', onAction: () => setCellVerticalAlign('top') },
+        { type: 'menuitem', text: 'По центру', onAction: () => setCellVerticalAlign('middle') },
+        { type: 'menuitem', text: 'Снизу', onAction: () => setCellVerticalAlign('bottom') },
+      ])
     },
   })
 
+  const defaultQrSize = isLabel ? QR_DEFAULT_LABEL_MM : QR_DEFAULT_MM
+  editor.ui.registry.addButton('qrcode', {
+    text: 'QR-код',
+    tooltip: isLabel ? 'QR-код из штрихкода позиции' : 'QR-код с номером заказа',
+    onAction: () => {
+      openQrSizeDialog(editor, defaultQrSize, (size) => {
+        editor.insertContent(
+          `<span class="doc-qr" data-code="{{${codeField}}}" data-size="${size}" style="${qrBoxStyle(size)}" contenteditable="false">QR {{${codeField}}}</span>&nbsp;`,
+        )
+      })
+    },
+  })
+
+  // Размер уже вставленного QR: кнопка над выделенным QR.
+  editor.ui.registry.addButton('qrsize', {
+    text: 'Размер QR',
+    tooltip: 'Изменить размер QR-кода',
+    onAction: () => {
+      const node = editor.selection.getNode()
+      const qr = node?.closest?.('.doc-qr') as HTMLElement | null
+      if (!qr) return
+      const current = Number(qr.getAttribute('data-size')) || defaultQrSize
+      openQrSizeDialog(editor, current, (size) => {
+        editor.undoManager.transact(() => {
+          qr.setAttribute('data-size', String(size))
+          qr.setAttribute('style', qrBoxStyle(size))
+        })
+        editor.nodeChanged()
+      })
+    },
+  })
+  editor.ui.registry.addContextToolbar('qrsize-toolbar', {
+    predicate: (node) => node instanceof Element && node.closest('.doc-qr') !== null,
+    items: 'qrsize',
+    position: 'node',
+    scope: 'node',
+  })
+
   editor.ui.registry.addButton('barcode', {
-    text: 'Штрихкод',
+    text: 'Штрих-код',
     tooltip: isLabel
       ? 'Штрихкод позиции — тип (EAN-8, Code128…) берётся с карточки склада'
       : 'Штрихкод из поля',
@@ -778,6 +841,52 @@ function registerExtras(
       },
     })
   }
+}
+
+const QR_DEFAULT_MM = 20
+const QR_DEFAULT_LABEL_MM = 15
+const QR_MIN_MM = 8
+const QR_MAX_MM = 80
+
+function qrBoxStyle(sizeMm: number) {
+  return `width: ${sizeMm}mm; height: ${sizeMm}mm; min-width: 0; padding: 0;`
+}
+
+/** Окно «Размер QR-кода» в миллиметрах. */
+function openQrSizeDialog(editor: TinyMCEEditor, initial: number, onApply: (sizeMm: number) => void) {
+  editor.windowManager.open({
+    title: 'Размер QR-кода',
+    body: {
+      type: 'panel',
+      items: [
+        {
+          type: 'input',
+          name: 'size',
+          label: `Сторона квадрата, мм (от ${QR_MIN_MM} до ${QR_MAX_MM})`,
+          inputMode: 'numeric',
+        },
+      ],
+    },
+    initialData: { size: String(initial) },
+    buttons: [
+      { type: 'cancel', text: 'Отмена' },
+      { type: 'submit', text: 'Готово', buttonType: 'primary' },
+    ],
+    onSubmit: (api) => {
+      const data = api.getData() as { size?: string }
+      const parsed = Math.round(Number(String(data.size ?? '').replace(',', '.')))
+      if (!Number.isFinite(parsed) || parsed < QR_MIN_MM || parsed > QR_MAX_MM) {
+        editor.notificationManager.open({
+          text: `Укажите размер от ${QR_MIN_MM} до ${QR_MAX_MM} мм.`,
+          type: 'warning',
+          timeout: 3000,
+        })
+        return
+      }
+      onApply(parsed)
+      api.close()
+    },
+  })
 }
 
 function insertFieldItem(

@@ -29,6 +29,14 @@ async function readFunctionErrorMessage(data: unknown, error: unknown): Promise<
     // ignore non-JSON bodies
   }
 
+  // Ответ не от самой функции, а от шлюза: функция не запущена или не развёрнута.
+  if (context.status === 404) {
+    return 'Функция сервера не найдена: её нужно развернуть.'
+  }
+  if (context.status === 502 || context.status === 503 || context.status === 504) {
+    return 'Функции сервера сейчас не запущены. Попробуйте позже или сообщите администратору.'
+  }
+
   return null
 }
 

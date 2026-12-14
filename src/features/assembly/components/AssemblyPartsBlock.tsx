@@ -8,7 +8,6 @@ import { z } from 'zod'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { IconActionButton } from '@/components/shared/IconActionButton'
-import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
@@ -94,7 +93,7 @@ export function AssemblyPartsBlock() {
     <section className="space-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <h3 className="text-sm font-medium text-foreground">Сборка запасных частей</h3>
+          <h3 className="text-base font-semibold text-foreground">Сборка запасных частей</h3>
           <p className="text-xs text-muted-foreground">
             Позиции только для этой сборки — без склада и состава работы. Изменения сохраняются
             кнопкой «Сохранить».
@@ -152,7 +151,7 @@ export function AssemblyPartsBlock() {
               </colgroup>
               <TableHeader>
                 <TableRow className="border-b hover:bg-transparent">
-                  <TableHead className={cn(cellPad, 'h-8 text-xs font-medium text-muted-foreground')}>
+                  <TableHead className={cn(cellPad, 'h-10 text-[13px] font-semibold text-muted-foreground')}>
                     Наименование
                   </TableHead>
                   <TableHead
@@ -165,7 +164,7 @@ export function AssemblyPartsBlock() {
                   >
                     Собранное
                   </TableHead>
-                  <TableHead className={cn(cellPad, 'h-8 text-xs font-medium text-muted-foreground')}>
+                  <TableHead className={cn(cellPad, 'h-10 text-[13px] font-semibold text-muted-foreground')}>
                     Комментарий
                   </TableHead>
                   <TableHead className={cn(cellPad, 'h-8')} aria-hidden />
@@ -389,12 +388,7 @@ function AssemblyPartSheet({
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="flex items-center gap-2">
-                    Наименование
-                    <StatusBadge tone="neutral" className="text-[10px] font-normal">
-                      Только для сборки
-                    </StatusBadge>
-                  </FormLabel>
+                  <FormLabel>Наименование</FormLabel>
                   <FormControl>
                     <Input {...field} autoComplete="off" autoFocus={isCreate} disabled={!editable} />
                   </FormControl>

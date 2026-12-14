@@ -74,9 +74,25 @@ export function getOrderBoardColumnId(statusCode: string): OrderBoardColumnId {
 }
 
 export const ORDER_FILE_MAX_BYTES = 5 * 1024 * 1024 * 1024
-export const ORDER_FILE_ACCEPT =
-  'image/jpeg,image/png,image/webp,image/jpg,application/pdf,.jpg,.jpeg,.png,.webp,.pdf'
-export const ORDER_FILE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg', 'application/pdf']
+export const ORDER_OFFICE_MIME_TYPES = [
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]
+export const ORDER_FILE_ACCEPT = [
+  'image/jpeg,image/png,image/webp,image/jpg,application/pdf',
+  ORDER_OFFICE_MIME_TYPES.join(','),
+  '.jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx',
+].join(',')
+export const ORDER_FILE_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/jpg',
+  'application/pdf',
+  ...ORDER_OFFICE_MIME_TYPES,
+]
 export const ORDER_JOURNAL_NOTE_MAX_LENGTH = 4000
 export const ORDER_JOURNAL_MAX_FILES = 10
 

@@ -310,7 +310,7 @@ type Row = {
   order_attachments: {
     id: string
     order_id: string
-    kind: 'photo' | 'pdf' | 'url'
+    kind: 'photo' | 'pdf' | 'url' | 'file'
     file_path: string | null
     file_name: string | null
     mime_type: string | null
@@ -440,6 +440,26 @@ type Row = {
   app_settings: {
     key: string
     value: Json
+    updated_at: string
+  }
+  task_folders: {
+    id: string
+    owner_id: string
+    name: string
+    color: string
+    sort_order: number
+    created_at: string
+  }
+  task_folder_items: {
+    owner_id: string
+    task_id: string
+    folder_id: string
+    created_at: string
+  }
+  task_positions: {
+    owner_id: string
+    task_id: string
+    position: number
     updated_at: string
   }
   order_number_sequence: {
@@ -1200,6 +1220,24 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      task_folders: {
+        Row: Row['task_folders']
+        Insert: { name: string; color?: string; sort_order?: number; owner_id?: string }
+        Update: { name?: string; color?: string; sort_order?: number }
+        Relationships: []
+      }
+      task_folder_items: {
+        Row: Row['task_folder_items']
+        Insert: { task_id: string; folder_id: string; owner_id?: string }
+        Update: { folder_id?: string }
+        Relationships: []
+      }
+      task_positions: {
+        Row: Row['task_positions']
+        Insert: { task_id: string; position: number; owner_id?: string; updated_at?: string }
+        Update: { position?: number; updated_at?: string }
+        Relationships: []
+      }
       order_number_sequence: {
         Row: Row['order_number_sequence']
         Insert: never
@@ -1950,6 +1988,35 @@ export type Database = {
         Returns: number
       }
       get_operational_dashboard: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_director_dashboard: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      list_employee_avatars: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; full_name: string; avatar_path: string | null }[]
+      }
+      get_item_purchase_request: {
+        Args: { target_item_id: string }
+        Returns: Json
+      }
+      set_item_purchase_request: {
+        Args: {
+          target_item_id: string
+          in_list: boolean
+          request_quantity?: number
+          request_comment?: string
+        }
+        Returns: undefined
+      }
+      set_purchase_request_status: {
+        Args: { target_item_id: string; new_status: string }
+        Returns: undefined
+      }
+      list_purchase_requests: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }

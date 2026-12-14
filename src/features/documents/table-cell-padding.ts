@@ -51,6 +51,9 @@ export function clearFixedTableHeights(table: HTMLTableElement) {
 }
 
 function writePadding(cell: HTMLElement, top: string, bottom: string, left: string, right: string) {
+  // Выравнивание по вертикали, заданное пользователем (верх/центр/низ), сохраняем.
+  const currentAlign = cell.style.verticalAlign
+  const verticalAlign = currentAlign === 'top' || currentAlign === 'bottom' ? currentAlign : 'middle'
   const style = cell.getAttribute('style') || ''
   const cleaned = style
     .replace(/(?:^|;)\s*padding(?:-(?:top|right|bottom|left))?\s*:[^;]*/gi, '')
@@ -66,7 +69,7 @@ function writePadding(cell: HTMLElement, top: string, bottom: string, left: stri
         : `padding: ${top} ${left}`
       : `padding: ${top} ${right} ${bottom} ${left}`
   const longhands = `padding-top: ${top}; padding-bottom: ${bottom}; padding-left: ${left}; padding-right: ${right}`
-  const next = [cleaned, shorthand, longhands, 'vertical-align: middle']
+  const next = [cleaned, shorthand, longhands, `vertical-align: ${verticalAlign}`]
     .filter(Boolean)
     .join('; ')
     .replace(/\s*;\s*;/g, '; ')
@@ -75,7 +78,7 @@ function writePadding(cell: HTMLElement, top: string, bottom: string, left: stri
   cell.style.paddingBottom = bottom
   cell.style.paddingLeft = left
   cell.style.paddingRight = right
-  cell.style.verticalAlign = 'middle'
+  cell.style.verticalAlign = verticalAlign
   cell.style.removeProperty('height')
   cell.removeAttribute('height')
   compactCellInner(cell)

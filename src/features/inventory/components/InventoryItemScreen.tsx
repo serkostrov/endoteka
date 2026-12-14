@@ -61,6 +61,7 @@ import { useInventoryItemCompatibleTypes } from '@/features/devices/hooks/use-co
 
 import { ItemCompatibleTypesTab } from './ItemCompatibleTypesTab'
 import { ItemFields } from './ItemFields'
+import { PurchaseRequestField } from './PurchaseRequestField'
 import { ItemHistorySection } from './ItemHistorySection'
 import { ItemLabelPrintButton } from './ItemLabelPrintButton'
 import { ItemMediaLabel, ItemMediaLabelReadonly } from './ItemMediaLabel'
@@ -731,6 +732,7 @@ function ItemCardEditor({
                     hideBarcode
                     hideDescription
                     layout="card"
+                    afterPermanent={<PurchaseRequestField itemId={item.id} unitName={item.unitName} />}
                   />
                 </div>
               </SectionCard>

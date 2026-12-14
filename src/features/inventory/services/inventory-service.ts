@@ -486,7 +486,7 @@ function applyInventoryItemSearch<T extends { or: (filter: string) => T }>(query
   return next
 }
 
-async function signCoverPaths(paths: string[]) {
+export async function signCoverPaths(paths: string[]) {
   const unique = [...new Set(paths.filter(Boolean))]
   const signedByPath = new Map<string, string>()
   if (unique.length === 0) {

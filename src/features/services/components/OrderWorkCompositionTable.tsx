@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Briefcase, Trash2, Wrench } from 'lucide-react'
+import { Briefcase, Pin, Trash2, Wrench } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -33,6 +33,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useHasPermission } from '@/features/auth'
 import {
   DynamicFieldRenderer,
@@ -521,11 +522,7 @@ function WorkLineCard({
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium text-primary">{line.name}</p>
               <div className="flex flex-wrap items-center gap-1.5">
-                {isOrderOnlyLine(line) ? (
-                  <StatusBadge tone="neutral" className="text-[10px]">
-                    Только для заказа
-                  </StatusBadge>
-                ) : null}
+                {isOrderOnlyLine(line) ? <OrderOnlyMark /> : null}
                 {line.subtitle ? (
                   <span className="text-[11px] text-muted-foreground">{line.subtitle}</span>
                 ) : null}
@@ -622,11 +619,7 @@ function WorkLineRow({
           <span className="select-text truncate text-sm font-medium text-primary" title={line.name}>
             {line.name}
           </span>
-          {isOrderOnlyLine(line) ? (
-            <StatusBadge tone="neutral" className="shrink-0 text-[10px]">
-              Только для заказа
-            </StatusBadge>
-          ) : null}
+          {isOrderOnlyLine(line) ? <OrderOnlyMark /> : null}
           {line.subtitle ? (
             <span className="hidden min-w-0 select-text truncate text-[11px] text-muted-foreground sm:inline">
               {line.subtitle}
@@ -1205,4 +1198,24 @@ function groupDraftLines(lines: WorkDraftLine[]): ActorGroup[] {
       lines: actorLines.sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     }))
     .sort((a, b) => a.actorName.localeCompare(b.actorName, 'ru'))
+}
+
+/** Метка «только для заказа»: позиции нет в справочнике. Иконка вместо текста, чтобы не обрезать название. */
+function OrderOnlyMark() {
+  return (
+    <Tooltip delayDuration={150}>
+      <TooltipTrigger asChild>
+        <span
+          className="inline-flex size-5 shrink-0 items-center justify-center self-center rounded-md bg-[#F1F3F5] text-[#6C757D]"
+          aria-label="Только для заказа"
+          role="img"
+        >
+          <Pin className="size-3" aria-hidden="true" />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="px-2 py-1 text-xs">
+        Только для заказа — этой позиции нет в справочнике
+      </TooltipContent>
+    </Tooltip>
+  )
 }
