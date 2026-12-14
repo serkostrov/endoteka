@@ -29,7 +29,10 @@ export function PdfViewer({ open, onOpenChange, items, index, onIndexChange }: P
   const [loaded, setLoaded] = useState<{ src: string; url: string | null; failed: boolean } | null>(null)
   const activeSrc = active?.src
   const blobUrl = loaded && loaded.src === activeSrc ? loaded.url : null
-  const failed = Boolean(loaded && loaded.src === activeSrc && loaded.failed)
+  // Если скачать файл в память не вышло (сервер хранилища не разрешает),
+  // показываем PDF по прямой ссылке — так он открывается всегда.
+  const directUrl = loaded && loaded.src === activeSrc && loaded.failed ? activeSrc : null
+  const frameUrl = blobUrl ?? directUrl
 
   useEffect(() => {
     if (!open || !activeSrc) {
@@ -47,7 +50,8 @@ export function PdfViewer({ open, onOpenChange, items, index, onIndexChange }: P
         created = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
         setLoaded({ src: activeSrc, url: created, failed: false })
       })
-      .catch(() => {
+      .catch((error) => {
+        console.warn('PdfViewer: не удалось скачать PDF в память, показываю по прямой ссылке.', error)
         if (!cancelled) setLoaded({ src: activeSrc, url: null, failed: true })
       })
     return () => {
@@ -60,6 +64,11 @@ export function PdfViewer({ open, onOpenChange, items, index, onIndexChange }: P
   const hasNext = index < items.length - 1
 
   function print() {
+    if (!blobUrl) {
+      // По прямой ссылке браузер не даёт печатать из окошка — открываем во вкладке, там Ctrl+P.
+      if (directUrl) window.open(directUrl, '_blank', 'noopener,noreferrer')
+      return
+    }
     const frame = iframeRef.current?.contentWindow
     if (frame) {
       frame.focus()
@@ -111,7 +120,7 @@ export function PdfViewer({ open, onOpenChange, items, index, onIndexChange }: P
             ) : null}
           </div>
           <div className="flex items-center gap-1">
-            <ToolbarButton label="Печать" disabled={!blobUrl} onClick={print}>
+            <ToolbarButton label="Печать" disabled={!frameUrl} onClick={print}>
               <Printer className="size-[18px]" />
             </ToolbarButton>
             <ToolbarButton
@@ -128,24 +137,20 @@ export function PdfViewer({ open, onOpenChange, items, index, onIndexChange }: P
         </div>
 
         <div className="relative min-h-0 flex-1">
-          {blobUrl ? (
+          {frameUrl ? (
             <iframe
               ref={iframeRef}
-              key={blobUrl}
-              src={blobUrl}
+              key={frameUrl}
+              src={frameUrl}
               title={active?.title ?? 'PDF'}
               className="size-full border-0 bg-white"
             />
           ) : (
             <div className="flex size-full items-center justify-center text-sm text-white/70">
-              {failed ? (
-                'Не удалось загрузить PDF. Попробуйте открыть его в новой вкладке.'
-              ) : (
-                <span className="flex items-center gap-2">
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  Загрузка PDF…
-                </span>
-              )}
+              <span className="flex items-center gap-2">
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                Загрузка PDF…
+              </span>
             </div>
           )}
         </div>
