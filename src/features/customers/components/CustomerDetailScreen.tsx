@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useOpenEntitySheet } from '@/app/sheet-stack'
 import { toast } from 'sonner'
@@ -41,9 +41,11 @@ import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
 import { formatDate, formatDateTime } from '@/lib/utils/date'
+import { cn } from '@/lib/utils'
 import type { DynamicFieldValueData } from '@/features/dynamic-fields/services/fields-service'
 
 import { CustomerFields } from './CustomerFields'
+import { OrgContactsSection, OrgDetailsSection, OrgDirectorLine, OrgLogo } from './CustomerOrgSections'
 import { customerKindLabel, customerFormSchema, nameLabel, type CustomerFormValues } from '../schemas'
 import { useCustomerCard, useDeleteCustomer, useUpdateCustomer } from '../hooks/use-customers'
 import type { Customer, CustomerDevice, CustomerHistoryEvent, CustomerOrder, CustomerReceipt } from '../services/customers-service'
@@ -104,7 +106,11 @@ function CustomerDetailSheetContent({
   return (
     <SheetContent
       side="right"
-      className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[min(96vw,40rem)]"
+      className={cn(
+        'flex w-full flex-col gap-0 overflow-y-auto p-0',
+        // У организации карточка шире: справа колонка контактов.
+        customer?.kind === CustomerKind.Organization ? 'sm:max-w-[min(96vw,76rem)]' : 'sm:max-w-[min(96vw,40rem)]',
+      )}
       onOpenAutoFocus={(event) => event.preventDefault()}
       actions={
         customer ? (
@@ -205,26 +211,48 @@ function CustomerCardBody({
               description={`${customerKindLabel(customer.kind)} · обновлён ${formatDateTime(customer.updatedAt)}`}
             />
           ) : (
-            <div>
-              <h2 className="text-lg font-semibold tracking-tight">{customer.name}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {customerKindLabel(customer.kind)} · обновлён {formatDateTime(customer.updatedAt)}
-              </p>
+            <div className="flex items-center gap-3.5">
+              {customer.kind === CustomerKind.Organization ? (
+                <OrgLogo customerId={customer.id} name={customer.name} canEdit={false} />
+              ) : null}
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold tracking-tight">{customer.name}</h2>
+                {customer.kind === CustomerKind.Organization ? <OrgDirectorLine customerId={customer.id} /> : null}
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {customerKindLabel(customer.kind)} · обновлён {formatDateTime(customer.updatedAt)}
+                </p>
+              </div>
             </div>
           )}
 
           <PageTabs aria-label="Разделы карточки контакта" value={tab} onChange={setTab} items={tabItems} />
 
-          <KeepAliveTab active={tab === 'card'}>
-            <div className="grid items-stretch gap-4">
-              <SectionCard title="Данные контакта" className="h-full">
-                <CustomerView customer={customer} />
-              </SectionCard>
-              <CustomerFieldsSection customerId={customer.id} canEdit={false} />
-            </div>
-          </KeepAliveTab>
+          {customer.kind !== CustomerKind.Organization ? (
+            <KeepAliveTab active={tab === 'card'}>
+              <div className="grid items-stretch gap-4">
+                <SectionCard title="Данные контакта" className="h-full">
+                  <CustomerView customer={customer} />
+                </SectionCard>
+                <CustomerFieldsSection customerId={customer.id} canEdit={false} />
+              </div>
+            </KeepAliveTab>
+          ) : null}
         </>
       )}
+
+      {customer.kind === CustomerKind.Organization ? (
+        // Реквизиты и контактные лица — вне формы основных полей, со своим сохранением.
+        <KeepAliveTab active={tab === 'card'}>
+          {/* Слева реквизиты (прежней ширины), справа колонка контактов; доп. поля — ниже на всю ширину. */}
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
+            <OrgDetailsSection customer={customer} canEdit={canEdit} />
+            <OrgContactsSection customerId={customer.id} canEdit={canEdit} />
+            <div className="lg:col-span-2">
+              <CustomerFieldsSection customerId={customer.id} canEdit={canEdit} />
+            </div>
+          </div>
+        </KeepAliveTab>
+      ) : null}
 
       <KeepAliveTab active={tab === 'devices'}>
         <CustomerDevicesSection devices={devices} />
@@ -415,6 +443,14 @@ function CustomerEditableCard({
   })
   const kind = form.watch('kind')
 
+  // Реквизиты организации сохраняются отдельно (блок «Реквизиты и адреса»): после этого
+  // подтягиваем свежие значения в форму (правки пользователя сохраняются), чтобы сохранение
+  // названия не затёрло реквизиты старыми значениями.
+  useEffect(() => {
+    form.reset(customerToForm(customer), { keepDirtyValues: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customer.updatedAt])
+
   useSheetDirty(form.formState.isDirty, () =>
     runSheetFormSave(form.handleSubmit, async (values) => {
       await update.mutateAsync(values)
@@ -463,24 +499,33 @@ function CustomerEditableCard({
             description={`${customerKindLabel(kind)} · обновлён ${formatDateTime(customer.updatedAt)}`}
           />
         ) : (
-          <div className="min-w-0 space-y-1">
-            {titleField}
-            <p className="text-sm text-muted-foreground">
-              {customerKindLabel(kind)} · обновлён {formatDateTime(customer.updatedAt)}
-            </p>
+          <div className="flex items-center gap-3.5">
+            {customer.kind === CustomerKind.Organization ? (
+              <OrgLogo customerId={customer.id} name={customer.name} canEdit />
+            ) : null}
+            <div className="min-w-0 flex-1 space-y-1">
+              {titleField}
+              {customer.kind === CustomerKind.Organization ? <OrgDirectorLine customerId={customer.id} /> : null}
+              <p className="text-sm text-muted-foreground">
+                {customerKindLabel(kind)} · обновлён {formatDateTime(customer.updatedAt)}
+              </p>
+            </div>
           </div>
         )}
 
         <PageTabs aria-label="Разделы карточки контакта" value={tab} onChange={onTabChange} items={tabItems} />
 
-        <KeepAliveTab active={tab === 'card'}>
-          <div className="grid items-stretch gap-4">
-            <SectionCard title="Данные контакта" className="h-full">
-              <CustomerFields form={form} excludeCustomerId={customer.id} hideName layout="card" />
-            </SectionCard>
-            <CustomerFieldsSection customerId={customer.id} canEdit />
-          </div>
-        </KeepAliveTab>
+        {/* У организации эти поля в блоке «Реквизиты и адреса» (ниже, вне этой формы). */}
+        {customer.kind !== CustomerKind.Organization ? (
+          <KeepAliveTab active={tab === 'card'}>
+            <div className="grid items-stretch gap-4">
+              <SectionCard title="Данные контакта" className="h-full">
+                <CustomerFields form={form} excludeCustomerId={customer.id} hideName layout="card" />
+              </SectionCard>
+              <CustomerFieldsSection customerId={customer.id} canEdit />
+            </div>
+          </KeepAliveTab>
+        ) : null}
       </form>
     </Form>
   )
