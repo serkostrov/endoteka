@@ -2020,6 +2020,78 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      delete_journal_comment: {
+        Args: { p_journal: string; p_event_id: string }
+        Returns: undefined
+      }
+      list_task_subtasks: {
+        Args: { p_task_id: string }
+        Returns: { id: string; title: string; done: boolean; item_position: number; created_at: string }[]
+      }
+      list_task_subtask_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: { task_id: string; total: number; done: number }[]
+      }
+      add_task_subtask: {
+        Args: { p_task_id: string; p_title: string }
+        Returns: string
+      }
+      update_task_subtask: {
+        Args: { p_subtask_id: string; p_title: string }
+        Returns: undefined
+      }
+      set_task_subtask_done: {
+        Args: { p_subtask_id: string; p_done: boolean }
+        Returns: undefined
+      }
+      delete_task_subtask: {
+        Args: { p_subtask_id: string }
+        Returns: undefined
+      }
+      get_customer_org: {
+        Args: { p_customer_id: string }
+        Returns: Json
+      }
+      set_order_assembly_part_comment: {
+        Args: { p_part_id: string; p_comment: string }
+        Returns: undefined
+      }
+      save_customer_org_card: {
+        Args: { p_customer_id: string; p_data: Json }
+        Returns: undefined
+      }
+      set_customer_kind: {
+        Args: { p_customer_id: string; p_kind: string }
+        Returns: undefined
+      }
+      save_customer_org_details: {
+        Args: { p_customer_id: string; p_data: Json }
+        Returns: undefined
+      }
+      set_customer_logo: {
+        Args: { p_customer_id: string; p_path: string | null }
+        Returns: string | null
+      }
+      save_customer_contact: {
+        Args: { p_customer_id: string; p_contact_id: string | null; p_data: Json }
+        Returns: string
+      }
+      delete_customer_contact: {
+        Args: { p_contact_id: string }
+        Returns: string | null
+      }
+      get_order_profit: {
+        Args: { target_order_id: string }
+        Returns: { purchase_cost: number; parts_without_cost: number }[]
+      }
+      restore_journal_comment: {
+        Args: { p_journal: string; p_event_id: string }
+        Returns: undefined
+      }
+      list_journal_comment_deletions: {
+        Args: { p_journal: string; p_order_id: string }
+        Returns: { event_id: string; deleted_by: string | null; deleted_by_name: string; deleted_at: string }[]
+      }
       mark_notifications_read: {
         Args: Record<PropertyKey, never>
         Returns: undefined

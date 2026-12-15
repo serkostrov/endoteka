@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ClipboardList,
   FileStack,
+  History,
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react'
@@ -24,12 +25,13 @@ type SettingsLink = {
 
 export function SettingsHubScreen() {
   const canEditTemplates = useHasPermission(Permission.DocumentsEditTemplates)
+  const canReadAudit = useHasPermission(Permission.AuditRead)
 
   const links: SettingsLink[] = [
     {
       to: routes.settingsReferences,
       title: 'Параметры',
-      description: 'Статусы заказов, справочники и шаблоны услуг',
+      description: 'Статусы заказов, справочники, номенклатура и шаблоны услуг',
       icon: BookOpen,
     },
     {
@@ -60,6 +62,16 @@ export function SettingsHubScreen() {
       description: 'События, получатели и каналы доставки',
       icon: Bell,
     },
+    ...(canReadAudit
+      ? [
+          {
+            to: routes.auditLog,
+            title: 'Журнал действий',
+            description: 'История операций в системе',
+            icon: History,
+          } satisfies SettingsLink,
+        ]
+      : []),
   ]
 
   return (

@@ -52,6 +52,7 @@ import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
+import { OrderProfitLine, OrderProfitRow } from './OrderProfitPanel'
 import { ServiceTemplateSheet } from './ServiceTemplateSheet'
 import { useOrderServiceLines } from '../hooks/use-services'
 import {
@@ -204,9 +205,11 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
                       onOpenCustomService={(line) => setCustomService(line)}
                     />
                   ))}
+                  <OrderProfitRow orderId={orderId} total={workDraft.total} cellPad={cellPad} />
                 </TableBody>
               </Table>
             </div>
+            <OrderProfitLine orderId={orderId} total={workDraft.total} />
           </>
         ) : (
           <EmptyState

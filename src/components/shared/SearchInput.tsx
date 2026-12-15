@@ -1,8 +1,10 @@
 import { useId, type KeyboardEventHandler, type MouseEventHandler } from 'react'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+
+import { searchFieldClass, searchIconClass } from './search-field-style'
 
 type SearchInputProps = {
   value: string
@@ -32,7 +34,13 @@ export function SearchInput({
       <label className="sr-only" htmlFor={id}>
         {label}
       </label>
-      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Search
+        className={cn(
+          'pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2',
+          searchIconClass(Boolean(value)),
+        )}
+        aria-hidden="true"
+      />
       <Input
         id={id}
         value={value}
@@ -41,10 +49,20 @@ export function SearchInput({
         onClick={onClick}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
-        className="h-9 pl-8"
+        className={cn('h-9 pl-8', value && !disabled && 'pr-8', searchFieldClass)}
         type="search"
         autoComplete="off"
       />
+      {value && !disabled ? (
+        <button
+          type="button"
+          onClick={() => onChange('')}
+          className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-[#174EA6] hover:bg-[#D0E0F5]"
+          aria-label="Очистить поиск"
+        >
+          <X className="size-3.5" aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   )
 }

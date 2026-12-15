@@ -12,7 +12,6 @@ import { LoadingState } from '@/components/shared/LoadingState'
 import { PageTabs } from '@/components/shared/PageTabs'
 import { SectionCard } from '@/components/shared/SectionCard'
 import { SheetEntityToolbar } from '@/components/shared/SheetEntityToolbar'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -506,15 +505,17 @@ function MillerColumnRow({
     <li>
       <div
         className={cn(
-          'group relative flex w-full items-center gap-0.5 px-1 py-0.5 text-sm transition-colors',
-          highlighted ? 'bg-accent' : 'hover:bg-accent/60',
+          'group relative flex w-full items-center gap-0.5 rounded-[9px] text-sm transition-colors',
+          highlighted
+            ? 'bg-[#E7F0FB] text-[#174EA6] shadow-[inset_0_0_0_1px_#BCD3F0]'
+            : 'text-[#212529] hover:bg-[#F1F3F5]',
           !item.isActive && 'opacity-60',
         )}
       >
         <button
           type="button"
           className={cn(
-            'min-w-0 flex-1 truncate py-1.5 pl-2 text-left font-medium',
+            'min-w-0 flex-1 truncate py-2 pl-3 text-left font-medium',
             showCascadeHint ? 'pr-10' : 'pr-2',
             canUpdate && 'group-hover:pr-20',
           )}
@@ -552,8 +553,8 @@ function MillerColumnRow({
           <button
             type="button"
             className={cn(
-              'absolute right-1 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background/80 hover:text-foreground',
-              !highlighted && 'opacity-50 group-hover:opacity-100',
+              'absolute right-1 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md transition-colors hover:bg-white/70',
+              highlighted ? 'text-[#174EA6]' : 'text-[#ADB5BD] group-hover:text-[#495057]',
             )}
             aria-label={`Открыть «${item.name}»`}
             onClick={() => onSelect(item.id)}
@@ -564,6 +565,14 @@ function MillerColumnRow({
       </div>
     </li>
   )
+}
+
+/** Заголовки колонок во множественном числе. */
+const COLUMN_HEADINGS: Record<string, string> = {
+  Группа: 'Группы',
+  Бренд: 'Бренды',
+  Модель: 'Модели',
+  Модификация: 'Модификации',
 }
 
 function MillerColumn({
@@ -602,35 +611,39 @@ function MillerColumn({
   onDelete: (item: ReferenceItem) => void
 }) {
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card">
-      <div className="border-b p-2">
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-[14px] bg-card shadow-[0_1px_3px_rgba(33,37,41,.08)]">
+      <div className="flex flex-col gap-2.5 px-3 pt-3 pb-2">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
+            {COLUMN_HEADINGS[title] ?? title}
+          </span>
+          <span className="rounded-full bg-[#F1F3F5] px-2 py-0.5 text-xs font-semibold text-[#495057] tabular-nums">
+            {formatInteger(items.length)}
+          </span>
+        </div>
         {canUpdate ? (
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 w-full justify-start"
             disabled={!canAdd}
             title={!canAdd ? addDisabledHint : undefined}
             onClick={onAdd}
+            className="flex h-9 w-full items-center gap-2 rounded-[9px] border border-dashed border-[#CED4DA] px-3 text-sm font-medium text-[#495057] transition-colors hover:border-[#ADB5BD] hover:bg-[#F8F9FA] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent"
           >
-            <Plus className="size-3.5" />
+            <Plus className="size-4" aria-hidden="true" />
             {addLabel}
-          </Button>
-        ) : (
-          <p className="px-1 text-sm font-medium">{title}</p>
-        )}
+          </button>
+        ) : null}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {items.length === 0 ? (
           <EmptyState
             title="Здесь пока ничего нет"
             description={emptyHint}
-            className="m-3 border-0 bg-transparent py-8"
+            className="m-2 border-0 bg-transparent py-8"
           />
         ) : (
-          <ul>
+          <ul className="flex flex-col gap-0.5">
             {items.map((item) => (
               <MillerColumnRow
                 key={item.id}
@@ -649,10 +662,6 @@ function MillerColumn({
           </ul>
         )}
       </div>
-
-      <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-        Всего — {formatInteger(items.length)}
-      </p>
     </section>
   )
 }

@@ -11,7 +11,6 @@ import {
   Layers,
   Plus,
   Search,
-  UserRound,
 } from 'lucide-react'
 import { createContext, useContext, useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -50,13 +49,16 @@ import {
   useVisibleTasks,
 } from '../hooks/use-task-folders'
 import { TASK_DRAG_MIME, isTaskDrag, readDraggedTaskId } from '../lib/task-dnd'
+import { useTaskSubtaskCounts } from '../hooks/use-subtasks'
 import { useTask } from '../hooks/use-tasks'
+import type { SubtaskCount } from '../services/subtasks-service'
 import type { TaskFolder } from '../services/task-folders-service'
 import { formatTaskDueDate, isTaskOverdue, type TaskListItem } from '../services/tasks-service'
 import { CreateTaskDialog } from './CreateTaskDialog'
 import { TaskCompleteControl } from './TaskCompleteControl'
 import { TaskDetailSheet } from './TaskDetailSheet'
 import { TaskFolderEditor } from './TaskFolderEditor'
+import { TaskDescriptionAndSubtasks } from './TaskSubtasks'
 import { tasksViewLabels, type TasksView } from './TasksNavTree'
 
 /*
@@ -87,6 +89,9 @@ function avatarColors(key: string): [string, string] {
 
 /** Фото сотрудников: id → адрес картинки. */
 const PhotoContext = createContext<Map<string, string>>(new Map())
+
+/** Сколько подзадач у задачи и сколько выполнено — для значка «3/5» в списке. */
+const SubtaskCountsContext = createContext<Map<string, SubtaskCount>>(new Map())
 
 function PersonAvatar({
   id,
@@ -201,6 +206,8 @@ export function TasksScreen() {
   const itemsQuery = useTaskFolderItems()
   const positionsQuery = useTaskPositions()
   const avatarsQuery = useEmployeeAvatars()
+  const subtaskCountsQuery = useTaskSubtaskCounts()
+  const subtaskCounts = useMemo(() => subtaskCountsQuery.data ?? new Map<string, SubtaskCount>(), [subtaskCountsQuery.data])
   const tasksQuery = useVisibleTasks(showDone ? 'completed' : 'open')
   const saveOrder = useSaveTaskOrder()
   const folders = useMemo(() => foldersQuery.data ?? [], [foldersQuery.data])
@@ -294,6 +301,7 @@ export function TasksScreen() {
 
   return (
     <PhotoContext.Provider value={photos}>
+    <SubtaskCountsContext.Provider value={subtaskCounts}>
     <div className="flex min-h-[calc(100dvh-2rem)] w-full min-w-0 flex-col gap-4">
       <PageHeader
         title={
@@ -349,14 +357,23 @@ export function TasksScreen() {
                 </button>
               }
             />
-            <label className="flex h-[38px] w-56 items-center gap-2 rounded-[9px] border border-input bg-card px-3 text-sm">
-              <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <label
+              className={cn(
+                // Вид поиска — вариант B «подсветка фоном» (как SearchInput).
+                'flex h-[38px] w-56 items-center gap-2 rounded-[9px] border px-3 text-sm transition-colors',
+                'focus-within:border-[#9DBCE8] focus-within:bg-card focus-within:font-normal focus-within:text-foreground',
+                search
+                  ? 'border-[#BCD3F0] bg-[#E7F0FB] font-medium text-[#174EA6]'
+                  : 'border-input bg-card',
+              )}
+            >
+              <Search className={cn('size-4 shrink-0', search ? 'text-[#174EA6]' : 'text-[#6C757D]')} aria-hidden="true" />
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Поиск задач"
                 aria-label="Поиск задач"
-                className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[#6C757D]"
               />
             </label>
             {canCreate ? (
@@ -457,6 +474,7 @@ export function TasksScreen() {
         }}
       />
     </div>
+    </SubtaskCountsContext.Provider>
     </PhotoContext.Provider>
   )
 }
@@ -559,6 +577,7 @@ function TaskRow({
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-3 self-center">
+        <SubtaskBadge taskId={task.id} />
         <span className={cn('text-[12.5px] font-semibold', dueTone(task))}>{dueLabel(task)}</span>
         <span
           onClick={(event) => event.stopPropagation()}
@@ -571,17 +590,49 @@ function TaskRow({
   )
 }
 
-function MetaCell({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+function PropertyCell({ label, divider, children }: { label: string; divider?: boolean; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 items-start gap-2.5 rounded-xl bg-[#F8F9FA] px-3.5 py-3">
-      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-card text-[#495057] shadow-[0_1px_2px_rgba(33,37,41,.08)]">
-        {icon}
-      </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">{label}</span>
-        {children}
-      </span>
+    <div
+      className={cn(
+        'flex min-w-0 flex-col gap-1.5 px-4 py-3',
+        divider && 'border-t border-[#DEE2E6] xl:border-t-0 xl:border-l',
+      )}
+    >
+      <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">{label}</span>
+      <span className="flex min-w-0">{children}</span>
     </div>
+  )
+}
+
+/** Цвет плашки срока: просрочено — красный, сегодня/завтра — оранжевый, иначе серый. */
+function dueChipClass(task: TaskListItem) {
+  if (!task.dueDate) return 'bg-[#F8F9FA] text-[#6C757D]'
+  if (isTaskOverdue(task.dueDate, task.completed)) return 'bg-[#FDECEC] text-[#B42318]'
+  const date = new Date(task.dueDate)
+  const soon = new Date()
+  soon.setDate(soon.getDate() + 1)
+  soon.setHours(23, 59, 59, 999)
+  if (date <= soon) return 'bg-[#FFF0D6] text-[#8A4B00]'
+  return 'bg-[#F1F3F5] text-[#495057]'
+}
+
+/** Значок «3/5» в строке списка: только у задач с подзадачами. */
+function SubtaskBadge({ taskId }: { taskId: string }) {
+  const counts = useContext(SubtaskCountsContext).get(taskId)
+  if (!counts || counts.total === 0) {
+    return null
+  }
+  const percent = Math.round((counts.done / counts.total) * 100)
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#E7F0FB] px-2 py-0.5 text-[12.5px] font-semibold text-[#1C64D8] tabular-nums"
+      title={`Подзадачи: выполнено ${counts.done} из ${counts.total}`}
+    >
+      <span className="h-1 w-7 overflow-hidden rounded-full bg-[#BCD3F0]" aria-hidden="true">
+        <span className="block h-full bg-[#1C64D8]" style={{ width: `${percent}%` }} />
+      </span>
+      {counts.done}/{counts.total}
+    </span>
   )
 }
 
@@ -617,7 +668,7 @@ function TaskPanel({
       className={cn(cardClass, 'sticky top-4 flex flex-col overflow-hidden shadow-[0_2px_8px_rgba(33,37,41,.08)]')}
       aria-label="Карточка задачи"
     >
-      <div className="flex flex-col gap-3 border-b border-[#E9ECEF] bg-[#F8F9FA] px-6 pt-4 pb-5">
+      <div className="flex flex-col gap-3 px-6 pt-4 pb-1">
         <div className="flex flex-wrap items-center gap-2.5 text-[12.5px] text-muted-foreground">
           {folder ? (
             <span className="inline-flex items-center gap-1.5 rounded-[7px] bg-card px-2 py-0.5 font-medium text-[#343A40] shadow-[0_0_0_1px_#DEE2E6]">
@@ -633,9 +684,6 @@ function TaskPanel({
           </span>
         </div>
         <div className="flex items-start gap-3">
-          <span className="mt-1.5">
-            <TaskCompleteControl task={task} />
-          </span>
           <h2
             className={cn(
               'text-[22px] leading-snug font-bold break-words text-[#212529]',
@@ -648,31 +696,40 @@ function TaskPanel({
       </div>
 
       <div className="flex flex-col gap-5 px-6 py-5">
-        <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-3">
-          <MetaCell icon={<UserRound className="size-4" aria-hidden="true" />} label="Исполнитель">
-            <span className="flex min-w-0 items-center gap-2 text-[15px] font-semibold">
-              <PersonAvatar id={task.assigneeId} name={task.assigneeName} size={22} />
+        <div className="grid grid-cols-1 rounded-xl border border-[#CED4DA] xl:grid-cols-3">
+          <PropertyCell label="Исполнитель">
+            <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-lg bg-[#F1F3F5] pr-2.5 pl-1 text-sm font-semibold">
+              <PersonAvatar id={task.assigneeId} name={task.assigneeName} size={20} />
               <span className="truncate">{task.assigneeName || 'Не назначен'}</span>
             </span>
-          </MetaCell>
-          <MetaCell icon={<CalendarDays className="size-4" aria-hidden="true" />} label="Срок">
-            <span className={cn('text-[15px] font-semibold', dueTone(task))}>{dueLabel(task)}</span>
-          </MetaCell>
-          <MetaCell icon={<Flag className="size-4" aria-hidden="true" />} label="Приоритет">
-            <span className={cn('text-[15px] font-semibold', highPriority && 'text-[#B4430A]')}>
+          </PropertyCell>
+          <PropertyCell label="Срок" divider>
+            <span className={cn('inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold', dueChipClass(task))}>
+              <CalendarDays className="size-3.5" aria-hidden="true" />
+              {dueLabel(task)}
+            </span>
+          </PropertyCell>
+          <PropertyCell label="Приоритет" divider>
+            <span
+              className={cn(
+                'inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold',
+                highPriority
+                  ? 'bg-[#B42318] text-white'
+                  : task.priority === 'low'
+                    ? 'bg-[#F8F9FA] text-[#6C757D]'
+                    : 'bg-[#F1F3F5] text-[#495057]',
+              )}
+            >
+              <Flag className="size-3.5" aria-hidden="true" />
               {taskPriorityLabels[task.priority]}
             </span>
-          </MetaCell>
+          </PropertyCell>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">Описание</span>
-          {body ? (
-            <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap text-[#212529]">{body}</p>
-          ) : (
-            <p className="text-sm text-muted-foreground">Описания нет.</p>
-          )}
-        </div>
+        <TaskDescriptionAndSubtasks
+          task={{ id: task.id, assigneeId: task.assigneeId, createdBy: task.createdBy }}
+          body={body}
+        />
 
         {task.orderId ? (
           <OrderBlock orderId={task.orderId} fallbackNumber={task.orderNumber} fallbackCustomer={task.customerName} />

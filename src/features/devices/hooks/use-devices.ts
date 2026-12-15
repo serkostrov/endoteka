@@ -10,6 +10,9 @@ import {
   listDeviceRegistryBrands,
   listDeviceRegistryDevices,
   listDeviceRegistryGroups,
+  listDeviceRegistryPage,
+  listDeviceRegistryTree,
+  type DeviceRegistryPageFilters,
   listDevices,
   searchDeviceSerial,
   updateDevice,
@@ -115,5 +118,21 @@ export function useUpdateDevice(deviceId: string) {
       await queryClient.invalidateQueries({ queryKey: queryKeys.devices.all })
       await queryClient.invalidateQueries({ queryKey: queryKeys.devices.detail(deviceId) })
     },
+  })
+}
+
+export function useDeviceRegistryTree(search: string) {
+  return useQuery({
+    queryKey: queryKeys.devices.registryTree(search),
+    queryFn: () => listDeviceRegistryTree(search),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useDeviceRegistryPage(filters: DeviceRegistryPageFilters) {
+  return useQuery({
+    queryKey: queryKeys.devices.registryPage(filters),
+    queryFn: () => listDeviceRegistryPage(filters),
+    placeholderData: keepPreviousData,
   })
 }

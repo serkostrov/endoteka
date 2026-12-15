@@ -59,6 +59,7 @@ import {
   type DeviceLookup,
   type DeviceWarranty,
 } from '../services/devices-service'
+import { SerialCyrillicWarning } from './SerialCyrillicWarning'
 
 type DeviceTab = 'card' | 'compatible' | 'orders' | 'history' | 'warranties'
 
@@ -516,6 +517,7 @@ function DeviceCardEditor({
             </FormControl>
           </div>
           <FormMessage />
+          <SerialCyrillicWarning value={field.value ?? ''} />
         </FormItem>
       )}
     />

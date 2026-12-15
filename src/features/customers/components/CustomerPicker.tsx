@@ -213,15 +213,20 @@ export function CustomerPicker({
   return (
     <div className={cn('min-w-0', !compact && 'flex h-full min-h-0 flex-col')}>
       {framed ? (
-        <section className="flex h-full min-h-0 min-w-0 items-start gap-2 px-3 py-2.5">
-          <UserSquare2 className="mt-[1px] size-3.5 shrink-0 text-[#6C757D]" aria-hidden="true" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <section className="flex h-full min-h-0 min-w-0 flex-col gap-1 px-3 py-2.5">
+          {/* Значок и подпись — одной строкой; название ниже начинается ровно от левого края значка. */}
+          <div className="flex min-h-7 items-start justify-between gap-2">
             {label ? (
-              <p className="text-[11.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{label}</p>
-            ) : null}
-            {body}
+              <p className="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+                <UserSquare2 className="size-3.5 shrink-0 text-[#6C757D]" aria-hidden="true" />
+                {label}
+              </p>
+            ) : (
+              <UserSquare2 className="size-3.5 shrink-0 text-[#6C757D]" aria-hidden="true" />
+            )}
+            {changeButton}
           </div>
-          {changeButton}
+          <div className="min-w-0">{body}</div>
         </section>
       ) : (
         <>

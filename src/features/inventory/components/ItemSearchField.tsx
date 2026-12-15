@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 import { useInventoryBarcodeLookup, useInventoryStock } from '../hooks/use-inventory'
 import { findInventoryItemsByBarcode, type InventoryItem } from '../services/inventory-service'
 import { InventoryItemCoverThumb } from './InventoryItemCoverThumb'
+import { searchFieldClass } from '@/components/shared/search-field-style'
 
 type ItemSearchFieldProps = {
   onSelect: (item: InventoryItem) => void
@@ -295,7 +296,7 @@ export function ItemSearchField({
             disabled={disabled}
             autoComplete="off"
             placeholder={searchPlaceholder}
-            className="h-9 pr-16 pl-8"
+            className={cn("h-9 pr-16 pl-8", searchFieldClass)}
             onChange={(event) => {
               const next = event.target.value
               setSearch(next)

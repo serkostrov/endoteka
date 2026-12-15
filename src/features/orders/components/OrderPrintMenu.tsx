@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type WheelEvent } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -13,6 +13,7 @@ import { printTemplatesStorageKey, readLastTemplates, saveLastTemplates } from '
 import { DocumentSourceType, sourceTypeForTemplate } from '@/lib/constants/documents'
 import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
+import { useWheelScroll } from '@/hooks/use-wheel-scroll'
 
 type OrderPrintMenuProps = {
   orderId: string
@@ -25,6 +26,7 @@ export function OrderPrintMenu({ orderId }: OrderPrintMenuProps) {
   const templatesQuery = useDocumentTemplates('all', '')
   const create = useCreateDocument()
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const listWheelRef = useWheelScroll<HTMLDivElement>()
   const [open, setOpen] = useState(false)
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null)
   const user = useCurrentUser()
@@ -114,8 +116,8 @@ export function OrderPrintMenu({ orderId }: OrderPrintMenuProps) {
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <div
+          ref={listWheelRef}
           className="min-h-0 max-h-72 overflow-y-auto overscroll-contain py-1"
-          onWheel={handleScrollableWheel}
         >
           {templatesQuery.isLoading ? (
             <p className="text-muted-foreground px-3 py-4 text-sm">Загрузка шаблонов…</p>
@@ -152,14 +154,3 @@ export function OrderPrintMenu({ orderId }: OrderPrintMenuProps) {
     </Popover>
   )
 }
-
-/** Sheet RemoveScroll глушит native wheel на портале — крутим список вручную. */
-function handleScrollableWheel(event: WheelEvent<HTMLDivElement>) {
-  const el = event.currentTarget
-  if (el.scrollHeight <= el.clientHeight) {
-    return
-  }
-  event.stopPropagation()
-  el.scrollTop += event.deltaY
-}
-

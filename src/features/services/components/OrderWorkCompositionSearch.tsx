@@ -44,6 +44,7 @@ import { CreateServiceTemplateDialog } from './CreateServiceTemplateDialog'
 import { useOrderWorkCompositionDraft } from '../lib/order-work-composition-draft'
 import { useServiceTemplates } from '../hooks/use-services'
 import type { ServiceTemplate } from '../services/services-service'
+import { searchFieldClass } from '@/components/shared/search-field-style'
 
 type SuggestItem =
   | { kind: 'service'; id: string; template: ServiceTemplate }
@@ -437,7 +438,7 @@ export function OrderWorkCompositionSearch({ orderId }: { orderId: string }) {
                 disabled={busy}
                 autoComplete="off"
                 placeholder="Наименование, штрихкод, код, артикул"
-                className="h-9 pr-16 pl-8 text-sm"
+                className={cn("h-9 pr-16 pl-8 text-sm", searchFieldClass)}
                 onChange={(event) => {
                   const next = event.target.value
                   setSearch(next)

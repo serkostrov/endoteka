@@ -2,8 +2,10 @@ import { Link } from 'react-router-dom'
 
 import { DataTable } from '@/components/shared/DataTable'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { useHasPermission } from '@/features/auth'
 import { useDeviceCompatiblePartGroups } from '@/features/devices/hooks/use-compatible-parts'
 import { useServiceTemplates } from '@/features/services/hooks/use-services'
+import { Permission } from '@/lib/constants/permissions'
 import { routes } from '@/lib/constants/routes'
 import { ReferenceSetCode } from '@/lib/constants/references'
 import { getErrorMessage } from '@/lib/errors'
@@ -30,6 +32,7 @@ export function ReferencesScreen() {
   const templatesQuery = useServiceTemplates('', 1, 1)
   const partGroupsQuery = useDeviceCompatiblePartGroups()
   const sets = setsQuery.data ?? []
+  const canReadInventory = useHasPermission(Permission.InventoryRead)
 
   const dictionaryRows: ParameterRow[] = sets
     .filter((row) => !DEVICE_TYPE_CODES.has(row.code))
@@ -60,6 +63,18 @@ export function ReferencesScreen() {
       count: templatesQuery.data ? String(templatesQuery.data.total) : '—',
       to: routes.settingsServiceTemplates,
     },
+    // Номенклатура перенесена сюда из главного меню (15.12.2026); сам экран и данные те же.
+    ...(canReadInventory
+      ? [
+          {
+            id: 'nomenclature',
+            name: 'Номенклатура',
+            parent: '—',
+            count: '—',
+            to: routes.inventoryItems,
+          } satisfies ParameterRow,
+        ]
+      : []),
   ]
 
   return (

@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 
 import type { DeviceClassificationFormValues, EditDeviceFormValues } from '../schemas'
 import { CLASSIFICATION_NONE } from '../classification'
+import { searchFieldClass } from '@/components/shared/search-field-style'
 
 type RefItem = { id: string; name: string; isActive: boolean; parentId: string | null; code?: string }
 
@@ -539,7 +540,7 @@ function RefSelect({
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                       placeholder="Поиск…"
-                      className="h-8 pl-8"
+                      className={cn("h-8 pl-8", searchFieldClass)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' && allowCreate && isEmpty && query.trim()) {
                           event.preventDefault()

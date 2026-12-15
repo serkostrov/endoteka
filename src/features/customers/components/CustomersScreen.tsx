@@ -8,7 +8,7 @@ import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { FilterBar } from '@/components/shared/FilterBar'
 import { IconActionButton } from '@/components/shared/IconActionButton'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { PageTabs } from '@/components/shared/PageTabs'
+import { SegmentedFilter } from '@/components/shared/SegmentedFilter'
 import { SearchInput } from '@/components/shared/SearchInput'
 import { SelectionBulkBar } from '@/components/shared/SelectionBulkBar'
 import { Button } from '@/components/ui/button'
@@ -32,12 +32,12 @@ import type { Customer } from '../services/customers-service'
 type ContactsTab = 'people' | 'organizations'
 
 const tabItems = [
-  { id: 'people' as const, label: 'Люди' },
-  { id: 'organizations' as const, label: 'Организации' },
+  { value: 'organizations' as const, label: 'Организации' },
+  { value: 'people' as const, label: 'Люди' },
 ]
 
 function parseTab(value: string | null): ContactsTab {
-  return value === 'organizations' ? 'organizations' : 'people'
+  return value === 'people' ? 'people' : 'organizations'
 }
 
 export function CustomersScreen() {
@@ -84,7 +84,7 @@ export function CustomersScreen() {
 
   function setTab(next: ContactsTab) {
     const params = new URLSearchParams(searchParams)
-    if (next === 'people') {
+    if (next === 'organizations') {
       params.delete('tab')
     } else {
       params.set('tab', next)
@@ -198,13 +198,10 @@ export function CustomersScreen() {
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <PageHeader
-          title="Контакты"
-          description="Карточки клиентов и организаций для заказов и продаж."
-        />
-        <PageTabs aria-label="Тип контактов" value={tab} onChange={setTab} items={tabItems} />
-      </div>
+      <PageHeader
+        title="Контакты"
+        description="Карточки клиентов и организаций для заказов и продаж."
+      />
 
       <FilterBar
         end={
@@ -216,6 +213,12 @@ export function CustomersScreen() {
           ) : null
         }
       >
+        <SegmentedFilter
+          aria-label="Тип контактов"
+          value={tab}
+          options={tabItems}
+          onChange={setTab}
+        />
         <SearchInput
           value={search}
           onChange={(next) => {

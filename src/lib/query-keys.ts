@@ -51,6 +51,8 @@ export const queryKeys = {
     list: (filters: { search: string; page: number; pageSize: number | 'all' }) =>
       ['devices', 'list', filters] as const,
     registryGroups: (search: string) => ['devices', 'registry-groups', search] as const,
+    registryTree: (search: string) => ['devices', 'registry-tree', search] as const,
+    registryPage: (filters: object) => ['devices', 'registry-page', filters] as const,
     registryBrands: (search: string, groupKey: string) =>
       ['devices', 'registry-brands', search, groupKey] as const,
     registryDevices: (search: string, groupKey: string, brandKey: string) =>

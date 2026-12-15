@@ -1,13 +1,16 @@
 import { z } from 'zod'
 
-/** Серийный номер: латинские буквы, цифры и знаки (- / . пробел). Русские буквы нельзя. */
-export const SERIAL_CYRILLIC_MESSAGE = 'В серийном номере нельзя русские буквы — только латиница и цифры'
+/**
+ * Серийный номер: основной вариант — латиница и цифры, но буквы любого языка разрешены (15.12.2026).
+ * Если есть кириллица, форма не блокируется — под полем показывается красное предупреждение
+ * (SerialCyrillicWarning).
+ */
+const serialNumberField = z.string().trim().min(1, 'Укажите серийный номер')
 
-const serialNumberField = z
-  .string()
-  .trim()
-  .min(1, 'Укажите серийный номер')
-  .refine((value) => !/[А-Яа-яЁё]/.test(value), SERIAL_CYRILLIC_MESSAGE)
+/** Русские буквы в строке (без повторов) — для предупреждения под полем серийного номера. */
+export function findCyrillicLetters(value: string): string[] {
+  return [...new Set(value.match(/[\u0400-\u04FF]/g) ?? [])]
+}
 
 export const deviceClassificationSchema = z.object({
   groupId: z.string(),

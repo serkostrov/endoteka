@@ -175,8 +175,17 @@
     @apply bg-background text-foreground antialiased;
   }
 
-  :focus-visible {
+  /* Кнопки, ссылки и т. п. — заметное кольцо фокуса (для работы с клавиатуры). */
+  :focus-visible:not(input, textarea, select) {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  /* Поля ввода (15.12.2026): без внешнего кольца — только тонкая голубая рамка внутри поля
+     (задаётся в input/textarea/select), чтобы выделение не упиралось в соседние элементы. */
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
   }
 }
 

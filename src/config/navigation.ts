@@ -1,8 +1,6 @@
 import {
-  Boxes,
   ClipboardCheck,
   ClipboardList,
-  History,
   LayoutDashboard,
   ListChecks,
   Package,
@@ -124,13 +122,6 @@ export const navGroups: NavGroup[] = [
         description: 'Реестр приборов и виды',
       },
       {
-        label: 'Номенклатура',
-        to: routes.inventoryItems,
-        icon: Boxes,
-        permission: Permission.InventoryRead,
-        description: 'Каталог запчастей и расходников',
-      },
-      {
         label: 'Контакты',
         to: routes.customers,
         icon: UserSquare2,
@@ -164,13 +155,6 @@ export const navGroups: NavGroup[] = [
         permission: Permission.SettingsRead,
         description: 'Параметры и шаблоны системы',
       },
-      {
-        label: 'Журнал действий',
-        to: routes.auditLog,
-        icon: History,
-        permission: Permission.AuditRead,
-        description: 'История операций в системе',
-      },
     ],
   },
 ]
@@ -191,7 +175,13 @@ export function flattenNavItems(groups: NavGroup[] = navGroups): NavItem[] {
   return groups.flatMap((group) => group.items)
 }
 
-export function matchNavItem(pathname: string, items: NavItem[] = flattenNavItems()): NavItem | undefined {
+/** Экраны, перенесённые внутрь «Настроек» (15.12.2026): в меню подсвечиваем «Настройки». */
+const SETTINGS_ALIASES = [routes.inventoryItems, routes.auditLog]
+
+export function matchNavItem(rawPathname: string, items: NavItem[] = flattenNavItems()): NavItem | undefined {
+  const pathname = SETTINGS_ALIASES.some((alias) => rawPathname === alias || rawPathname.startsWith(`${alias}/`))
+    ? routes.settings
+    : rawPathname
   const exact = items.find((item) => item.to === pathname)
   if (exact) {
     return exact
@@ -220,6 +210,19 @@ export function getBreadcrumbs(pathname: string, items: NavItem[] = flattenNavIt
 
   if (pathname === routes.settingsReferences) {
     return [...crumbs, { label: 'Настройки', to: routes.settings }, { label: 'Параметры' }]
+  }
+
+  if (pathname === routes.inventoryItems) {
+    return [
+      ...crumbs,
+      { label: 'Настройки', to: routes.settings },
+      { label: 'Параметры', to: routes.settingsReferences },
+      { label: 'Номенклатура' },
+    ]
+  }
+
+  if (pathname === routes.auditLog) {
+    return [...crumbs, { label: 'Настройки', to: routes.settings }, { label: 'Журнал действий' }]
   }
 
   if (pathname.startsWith(`${routes.settingsReferences}/`)) {

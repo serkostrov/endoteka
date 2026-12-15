@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Wrench } from 'lucide-react'
+import { ArrowLeftRight, Cpu } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 
@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { DeviceDetailSheet } from './DeviceDetailScreen'
 import { deviceSerialLine, deviceTitle } from '../classification'
 import type { DeviceLookup, DeviceSearchItem, SerialSearchResult } from '../services/devices-service'
+import { SerialCyrillicWarning } from './SerialCyrillicWarning'
 
 type SerialNumberLookupProps = {
   value: string
@@ -165,6 +166,7 @@ export function SerialNumberLookup({
   const body = selected ? (
     <DeviceLookupCard device={selected} disabled={disabled} onOpen={() => setDetailOpen(true)} />
   ) : (
+    <>
     <SearchSuggestOverlay
       open={showPanel}
       onOpenChange={setOpen}
@@ -251,20 +253,27 @@ export function SerialNumberLookup({
         className="max-w-none"
       />
     </SearchSuggestOverlay>
+    <SerialCyrillicWarning value={value} />
+    </>
   )
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {framed ? (
-        <section className="flex h-full min-h-0 min-w-0 items-start gap-2 px-3 py-2.5">
-          <Wrench className="mt-[1px] size-3.5 shrink-0 text-[#6C757D]" aria-hidden="true" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <section className="flex h-full min-h-0 min-w-0 flex-col gap-1 px-3 py-2.5">
+          {/* Значок и подпись — одной строкой; название ниже начинается ровно от левого края значка. */}
+          <div className="flex min-h-7 items-start justify-between gap-2">
             {label ? (
-              <p className="text-[11.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{label}</p>
-            ) : null}
-            {body}
+              <p className="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+                <Cpu className="size-3.5 shrink-0 text-[#6C757D]" aria-hidden="true" />
+                {label}
+              </p>
+            ) : (
+              <Cpu className="size-3.5 shrink-0 text-[#6C757D]" aria-hidden="true" />
+            )}
+            {changeButton}
           </div>
-          {changeButton}
+          <div className="min-w-0">{body}</div>
         </section>
       ) : (
         <>

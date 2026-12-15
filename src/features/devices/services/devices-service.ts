@@ -533,3 +533,131 @@ export async function getWarrantyDefaults(): Promise<WarrantyDefaults> {
     defaultMonths: row.default_months,
   }
 }
+
+// ---------------------------------------------------------------------------
+// Реестр «две панели»: дерево групп/брендов + таблица (поиск сразу по всем)
+// ---------------------------------------------------------------------------
+
+export type DeviceRegistryBrandNode = DeviceRegistryFolder & {
+  models: DeviceRegistryFolder[]
+}
+
+export type DeviceRegistryGroupNode = DeviceRegistryFolder & {
+  brands: DeviceRegistryBrandNode[]
+}
+
+export type DeviceRegistryTreeResult = {
+  total: number
+  groups: DeviceRegistryGroupNode[]
+}
+
+/** Дерево «группа → бренд» с количеством приборов (с учётом поиска) — одним запросом. */
+export async function listDeviceRegistryTree(search: string): Promise<DeviceRegistryTreeResult> {
+  let query = getSupabase()
+    .from('device_list_items')
+    .select('group_id, group_name, brand_id, brand_name, model_id, model_name')
+  query = applyDeviceSearch(query, search)
+  const { data, error } = await query
+  if (error) {
+    throw toAppError(error, 'Не удалось загрузить группы приборов.')
+  }
+  const rows = data ?? []
+  type BrandAcc = DeviceRegistryBrandNode & { modelMap: Map<string, DeviceRegistryFolder> }
+  const groups = new Map<string, DeviceRegistryGroupNode & { brandMap: Map<string, BrandAcc> }>()
+  for (const row of rows) {
+    const gKey = folderKey(row.group_id)
+    let group = groups.get(gKey)
+    if (!group) {
+      group = {
+        key: gKey,
+        id: row.group_id,
+        name: (row.group_name ?? '').trim() || 'Без типа',
+        count: 0,
+        brands: [],
+        brandMap: new Map(),
+      }
+      groups.set(gKey, group)
+    }
+    group.count += 1
+    const bKey = folderKey(row.brand_id)
+    let brand = group.brandMap.get(bKey)
+    if (!brand) {
+      brand = {
+        key: bKey,
+        id: row.brand_id,
+        name: (row.brand_name ?? '').trim() || 'Без бренда',
+        count: 0,
+        models: [],
+        modelMap: new Map(),
+      }
+      group.brandMap.set(bKey, brand)
+    }
+    brand.count += 1
+    const mKey = folderKey(row.model_id)
+    const model = brand.modelMap.get(mKey)
+    if (model) {
+      model.count += 1
+    } else {
+      brand.modelMap.set(mKey, {
+        key: mKey,
+        id: row.model_id,
+        name: (row.model_name ?? '').trim() || 'Без модели',
+        count: 1,
+      })
+    }
+  }
+  const result = [...groups.values()]
+    .map(({ brandMap, ...group }) => ({
+      ...group,
+      brands: [...brandMap.values()]
+        .map(({ modelMap, ...brand }) => ({
+          ...brand,
+          models: [...modelMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+  return { total: rows.length, groups: result }
+}
+
+export type DeviceRegistryWarrantyFilter = 'all' | 'active' | 'none'
+
+export type DeviceRegistryPageFilters = {
+  search: string
+  groupKey: string | null
+  brandKey: string | null
+  modelKey: string | null
+  warranty: DeviceRegistryWarrantyFilter
+  page: number
+  pageSize: number
+}
+
+/** Таблица реестра: все приборы или выбранная группа/бренд, по страницам. */
+export async function listDeviceRegistryPage(filters: DeviceRegistryPageFilters): Promise<DeviceListResult> {
+  const from = (filters.page - 1) * filters.pageSize
+  const to = from + filters.pageSize - 1
+  let query = getSupabase()
+    .from('device_list_items')
+    .select('*', { count: 'exact' })
+    .order('updated_at', { ascending: false })
+  query = applyDeviceSearch(query, filters.search)
+  if (filters.groupKey) {
+    query = filters.groupKey === 'none' ? query.is('group_id', null) : query.eq('group_id', filters.groupKey)
+  }
+  if (filters.brandKey) {
+    query = filters.brandKey === 'none' ? query.is('brand_id', null) : query.eq('brand_id', filters.brandKey)
+  }
+  if (filters.modelKey) {
+    query = filters.modelKey === 'none' ? query.is('model_id', null) : query.eq('model_id', filters.modelKey)
+  }
+  if (filters.warranty === 'active') {
+    query = query.eq('warranty_status', 'active')
+  } else if (filters.warranty === 'none') {
+    query = query.or('warranty_status.is.null,warranty_status.neq.active')
+  }
+  const { data, error, count } = await query.range(from, to)
+  if (error) {
+    throw toAppError(error, 'Не удалось загрузить приборы.')
+  }
+  return { items: (data ?? []).map(mapListItem), total: count ?? 0 }
+}

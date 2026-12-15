@@ -4,6 +4,7 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
+  FileSpreadsheet,
   FileText,
   ListTodo,
   Package,
@@ -22,9 +23,11 @@ import { ImageHoverPreview, ImageLightbox, type ImageLightboxItem } from '@/comp
 import { LoadingState } from '@/components/shared/LoadingState'
 import { PdfViewer } from '@/components/shared/PdfViewer'
 import { ThumbImage } from '@/components/shared/ThumbImage'
+import { showUndoToast } from '@/components/shared/UndoToast'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useHasPermission, useCurrentUser } from '@/features/auth'
+import { hasRole } from '@/features/auth/permissions'
 import { DiagnosticJournalEvent } from '@/features/diagnostics/constants'
 import { useAddOrderJournalNote, useOrderJournal } from '@/features/diagnostics/hooks/use-diagnostics'
 import {
@@ -40,7 +43,7 @@ import type { TaskListItem } from '@/features/tasks/services/tasks-service'
 import { useEmployeeAvatars } from '@/features/users/hooks/use-users'
 import { formatMoney } from '@/lib/constants/inventory'
 import { OrderJournalEventType } from '@/lib/constants/orders'
-import { Permission } from '@/lib/constants/permissions'
+import { Permission, Role } from '@/lib/constants/permissions'
 import { TaskJournalEvent, taskPriorityLabels } from '@/lib/constants/tasks'
 import { getErrorMessage } from '@/lib/errors'
 import { toDate } from '@/lib/utils/date'
@@ -48,6 +51,11 @@ import { getInitials } from '@/lib/utils/initials'
 import { cn } from '@/lib/utils'
 import type { Json } from '@/types/database'
 
+import {
+  useCommentDeletions,
+  useDeleteJournalComment,
+  useRestoreJournalComment,
+} from '../hooks/use-comment-deletions'
 import { useDeleteOrderAttachment, useOrderAttachments, useUploadOrderFile } from '../hooks/use-orders'
 import { orderJournalEventTypeLabel } from '../lib/journal-labels'
 import { JournalStatusChangeBody } from './OrderBadges'
@@ -86,7 +94,15 @@ const CATEGORY_LABELS: Record<FeedCategory, string> = {
 type PartsMode = 'added' | 'consumed' | 'returned'
 
 type FeedItem =
-  | { kind: 'message'; key: string; head: OrderJournalEvent; text: string; attachmentEvents: OrderJournalEvent[] }
+  | {
+      kind: 'message'
+      key: string
+      head: OrderJournalEvent
+      text: string
+      /** Событие-комментарий, из которого взят текст (для удаления). */
+      commentEvent: OrderJournalEvent | null
+      attachmentEvents: OrderJournalEvent[]
+    }
   | { kind: 'task'; key: string; event: OrderJournalEvent }
   | { kind: 'status'; key: string; event: OrderJournalEvent }
   | { kind: 'parts'; key: string; mode: PartsMode; events: OrderJournalEvent[] }
@@ -134,6 +150,19 @@ const AvatarContext = createContext<AvatarDirectory>(new Map())
 
 /** Открыть PDF во встроенном просмотрщике (по id вложения). */
 const PdfOpenContext = createContext<(attachmentId: string) => void>(() => undefined)
+
+/** Удаление комментариев: отметки «удалено», право удалить, запрос удаления. */
+type CommentActions = {
+  deletions: Map<string, { name: string; at: string }>
+  canDelete: (event: OrderJournalEvent) => boolean
+  requestDelete: (event: OrderJournalEvent) => void
+}
+
+const CommentActionsContext = createContext<CommentActions>({
+  deletions: new Map(),
+  canDelete: () => false,
+  requestDelete: () => undefined,
+})
 
 /** Приглушённые пастельные пары «фон / текст» — у каждого сотрудника свой цвет. */
 const AVATAR_PALETTE: [string, string][] = [
@@ -299,6 +328,11 @@ export function ActivityFeedView({
   const canCreateOrders = useHasPermission(Permission.OrdersCreate)
   const canWrite = canUpdateOrders || canCreateOrders
   const canDelete = canUpdateOrders
+  const isDirector = hasRole(user, Role.Director)
+  const deletionsQuery = useCommentDeletions(taskContext, orderId)
+  const deleteComment = useDeleteJournalComment(taskContext, orderId)
+  const restoreComment = useRestoreJournalComment(taskContext, orderId)
+  const [commentToDelete, setCommentToDelete] = useState<OrderJournalEvent | null>(null)
   const canCreateTask = useHasPermission(Permission.TasksCreate)
   const canReadTasks = useHasPermission(Permission.TasksRead)
   const avatarsQuery = useEmployeeAvatars()
@@ -350,6 +384,19 @@ export function ActivityFeedView({
     [avatarsQuery.data],
   )
   const items = useMemo(() => buildFeedItems(events), [events])
+  const commentActions = useMemo<CommentActions>(
+    () => ({
+      deletions: new Map(
+        (deletionsQuery.data ?? []).map((row) => [row.eventId, { name: row.deletedByName, at: row.deletedAt }]),
+      ),
+      // Автор — своё (если может писать в историю), руководитель — любое.
+      canDelete: (event) =>
+        event.eventType === OrderJournalEventType.Comment &&
+        (isDirector || (canWrite && Boolean(user?.id) && event.actorId === user?.id)),
+      requestDelete: (event) => setCommentToDelete(event),
+    }),
+    [deletionsQuery.data, isDirector, canWrite, user?.id],
+  )
   const counts = useMemo(() => {
     const result: Record<FeedCategory, number> = {
       comments: 0,
@@ -396,6 +443,7 @@ export function ActivityFeedView({
 
   return (
     <PdfOpenContext.Provider value={openPdf}>
+    <CommentActionsContext.Provider value={commentActions}>
     <AvatarContext.Provider value={avatarDirectory}>
       <div className="flex h-full min-h-0 flex-col bg-background text-[13px] leading-snug text-foreground">
         {hideHeader ? (
@@ -490,8 +538,48 @@ export function ActivityFeedView({
           index={pdfIndex ?? 0}
           onIndexChange={setPdfIndex}
         />
+        <ConfirmDialog
+          open={Boolean(commentToDelete)}
+          title="Удалить комментарий"
+          description="Комментарий останется в истории зачёркнутым, с отметкой, кто и когда его удалил."
+          confirmLabel="Удалить"
+          isPending={deleteComment.isPending}
+          onOpenChange={(open) => {
+            if (!open) {
+              setCommentToDelete(null)
+            }
+          }}
+          onConfirm={async () => {
+            if (!commentToDelete) {
+              return
+            }
+            try {
+              const deleted = commentToDelete
+              await deleteComment.mutateAsync(deleted.id)
+              setCommentToDelete(null)
+              // 30 секунд на «Восстановить», как у выполненных задач.
+              showUndoToast({
+                heading: 'Комментарий удалён',
+                title: deleted.summary,
+                actionLabel: 'Восстановить',
+                seconds: 30,
+                onUndo: async () => {
+                  try {
+                    await restoreComment.mutateAsync(deleted.id)
+                    toast.success('Комментарий восстановлен')
+                  } catch (error) {
+                    toast.error(getErrorMessage(error))
+                  }
+                },
+              })
+            } catch (error) {
+              toast.error(getErrorMessage(error))
+            }
+          }}
+        />
       </div>
     </AvatarContext.Provider>
+    </CommentActionsContext.Provider>
     </PdfOpenContext.Provider>
   )
 }
@@ -694,7 +782,7 @@ function FeedItemView({
         return null
       }
       return (
-        <MessageBubble event={item.head} text={item.text}>
+        <MessageBubble event={item.head} text={item.text} commentEvent={item.commentEvent}>
           {attachments.length > 0 ? (
             <BubbleAttachments
               attachments={attachments}
@@ -734,16 +822,60 @@ function FeedItemView({
   }
 }
 
-function MessageBubble({ event, text, children }: { event: OrderJournalEvent; text: string; children?: ReactNode }) {
+function MessageBubble({
+  event,
+  text,
+  commentEvent,
+  children,
+}: {
+  event: OrderJournalEvent
+  text: string
+  commentEvent: OrderJournalEvent | null
+  children?: ReactNode
+}) {
+  const actions = useContext(CommentActionsContext)
+  const deletion = commentEvent ? actions.deletions.get(commentEvent.id) : undefined
+  const canDeleteText = Boolean(text && commentEvent && !deletion && actions.canDelete(commentEvent))
+
   return (
     <div className="flex items-end gap-2 pr-6">
       <ActorAvatar actorId={event.actorId} name={eventActorName(event)} size={30} className="mb-5" />
       <div className="flex min-w-0 flex-col gap-1">
-        <div className="min-w-0 rounded-[16px_16px_16px_4px] bg-card px-3.5 py-2.5 shadow-[0_1px_2px_rgba(33,37,41,.06)]">
-          {text ? <p className="text-[14.5px] leading-snug whitespace-pre-wrap break-words">{text}</p> : null}
+        <div className="group relative min-w-0 rounded-[16px_16px_16px_4px] bg-card px-3.5 py-2.5 shadow-[0_1px_2px_rgba(33,37,41,.06)]">
+          {text ? (
+            <p
+              className={cn(
+                'text-[14.5px] leading-snug whitespace-pre-wrap break-words',
+                deletion && 'text-muted-foreground line-through decoration-[#868E96]',
+                canDeleteText && 'pr-5',
+              )}
+            >
+              {text}
+            </p>
+          ) : null}
           {children ? <div className={cn(text && 'mt-2')}>{children}</div> : null}
+          {canDeleteText && commentEvent ? (
+            <button
+              type="button"
+              className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-100 transition-opacity hover:bg-[#FFF5F5] hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+              aria-label="Удалить комментарий"
+              title="Удалить комментарий"
+              onClick={() => actions.requestDelete(commentEvent)}
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
-        <span className="pl-1 text-[11px] text-muted-foreground tabular-nums">{timeOf(event.createdAt)}</span>
+        <span className="pl-1 text-[11px] text-muted-foreground tabular-nums">
+          {timeOf(event.createdAt)}
+          {deletion ? (
+            <span className="text-[#C92A2A]">
+              {' · удалено'}
+              {deletion.name ? ` · ${deletion.name}` : ''}
+              {` · ${deletedAtLabel(deletion.at, event.createdAt)}`}
+            </span>
+          ) : null}
+        </span>
       </div>
     </div>
   )
@@ -1096,7 +1228,10 @@ function BubbleAttachments({
   const [expanded, setExpanded] = useState(false)
 
   const photos = attachments.filter((item) => item.kind === 'photo' && item.signedUrl)
-  const files = attachments.filter((item) => !(item.kind === 'photo' && item.signedUrl))
+  const rest = attachments.filter((item) => !(item.kind === 'photo' && item.signedUrl))
+  // PDF, Word, Excel и прочие файлы — квадратные плитки, как фото; ссылки — плашками.
+  const docs = rest.filter((item) => item.kind !== 'url')
+  const links = rest.filter((item) => item.kind === 'url')
   const lightboxItems: ImageLightboxItem[] = photos.map((item) => ({
     id: item.id,
     src: item.signedUrl as string,
@@ -1140,7 +1275,20 @@ function BubbleAttachments({
             ) : null}
           </div>
         ) : null}
-        {files.map((item) => (
+        {docs.length > 0 ? (
+          <div className="flex flex-col items-start gap-1.5">
+            {docs.map((item) => (
+              <DocTile
+                key={item.id}
+                item={item}
+                canDelete={canDelete}
+                deleting={deleting}
+                onDelete={() => setDeleteTarget(item)}
+              />
+            ))}
+          </div>
+        ) : null}
+        {links.map((item) => (
           <FilePlaque
             key={item.id}
             item={item}
@@ -1237,6 +1385,87 @@ function PhotoTile({
   )
 }
 
+type DocStyle = { label: string; color: string; bg: string; border: string; text: string; icon: typeof FileText }
+
+/** Цвет и подпись плитки по типу файла: PDF — красный, Word — синий, Excel — зелёный. */
+function docStyle(item: FeedAttachment): DocStyle {
+  const name = (item.fileName || item.caption || '').toLowerCase()
+  const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : ''
+  if (item.kind === 'pdf' || ext === 'pdf') {
+    return { label: 'PDF', color: '#E03131', bg: '#FFF5F5', border: '#FFC9C9', text: '#7A1F1A', icon: FileText }
+  }
+  if (['doc', 'docx', 'rtf', 'odt'].includes(ext)) {
+    return { label: ext.toUpperCase(), color: '#1C64D8', bg: '#EDF2FF', border: '#BAC8FF', text: '#173F82', icon: FileText }
+  }
+  if (['xls', 'xlsx', 'xlsm', 'csv', 'ods'].includes(ext)) {
+    return { label: ext.toUpperCase(), color: '#2B8A3E', bg: '#EBFBEE', border: '#B2F2BB', text: '#1E5E2B', icon: FileSpreadsheet }
+  }
+  return {
+    label: ext ? ext.toUpperCase().slice(0, 4) : 'ФАЙЛ',
+    color: '#495057',
+    bg: '#F1F3F5',
+    border: '#DEE2E6',
+    text: '#343A40',
+    icon: FileText,
+  }
+}
+
+/**
+ * Файл в истории: слева квадрат цвета типа (PDF — красный, Word — синий, Excel — зелёный)
+ * со значком и подписью, справа светлая полоса того же цвета с названием файла.
+ */
+function DocTile({
+  item,
+  canDelete,
+  deleting,
+  onDelete,
+}: {
+  item: FeedAttachment
+  canDelete: boolean
+  deleting: boolean
+  onDelete: () => void
+}) {
+  const openPdf = useContext(PdfOpenContext)
+  const label = item.fileName || item.caption || 'Файл'
+  const style = docStyle(item)
+  const Icon = style.icon
+
+  return (
+    <div className="group relative max-w-full">
+      <button
+        type="button"
+        className="flex h-7 max-w-full items-stretch overflow-hidden rounded-[7px] border text-left transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        style={{ borderColor: style.border }}
+        aria-label={`Открыть «${label}»`}
+        title={label}
+        onClick={() => {
+          if (item.kind === 'pdf' && item.signedUrl) {
+            openPdf(item.id)
+            return
+          }
+          if (item.signedUrl) window.open(item.signedUrl, '_blank', 'noopener,noreferrer')
+        }}
+      >
+        <span
+          className="flex w-7 shrink-0 flex-col items-center justify-center leading-none text-white"
+          style={{ backgroundColor: style.color }}
+          aria-hidden="true"
+        >
+          <Icon className="size-3" strokeWidth={2.2} />
+          <span className="mt-px text-[7px] font-bold tracking-wide">{style.label.slice(0, 4)}</span>
+        </span>
+        <span
+          className="flex min-w-0 items-center truncate px-2 text-[13px] font-medium"
+          style={{ backgroundColor: style.bg, color: style.text }}
+        >
+          <span className="truncate">{label}</span>
+        </span>
+      </button>
+      {canDelete ? <DeleteCorner label={label} deleting={deleting} onDelete={onDelete} /> : null}
+    </div>
+  )
+}
+
 function FilePlaque({
   item,
   canDelete,
@@ -1314,6 +1543,7 @@ function buildFeedItems(events: OrderJournalEvent[]): FeedItem[] {
         if (canJoin) {
           if (isComment) {
             last.text = event.summary
+            last.commentEvent = event
           } else {
             last.attachmentEvents.push(event)
           }
@@ -1325,6 +1555,7 @@ function buildFeedItems(events: OrderJournalEvent[]): FeedItem[] {
         key: event.id,
         head: event,
         text: isComment ? event.summary : '',
+        commentEvent: isComment ? event : null,
         attachmentEvents: isComment ? [] : [event],
       })
       continue
@@ -1469,6 +1700,17 @@ function completedLabel(iso: string) {
       ? 'вчера'
       : format(date, isSameYear(date, new Date()) ? 'd MMMM' : 'd MMMM yyyy', { locale: ru })
   return `${day} в ${format(date, 'HH:mm')}`
+}
+
+/** Время удаления: в тот же день — только часы, иначе с датой. */
+function deletedAtLabel(deletedIso: string, createdIso: string) {
+  const deleted = toDate(deletedIso)
+  const created = toDate(createdIso)
+  if (!deleted) return ''
+  if (created && format(deleted, 'yyyy-MM-dd') === format(created, 'yyyy-MM-dd')) {
+    return format(deleted, 'HH:mm')
+  }
+  return format(deleted, 'd MMM, HH:mm', { locale: ru })
 }
 
 function timeOf(iso: string) {

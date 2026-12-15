@@ -38,6 +38,7 @@ import {
   useAssemblyPartsDraft,
   type AssemblyPartDraft,
 } from '../lib/assembly-parts-draft'
+import { AssemblyPartComment } from './AssemblyPartComment'
 
 const cellPad = 'px-2 py-1.5'
 const spinless =
@@ -77,7 +78,7 @@ function parseNonNegative(value: string): number | null {
   return num
 }
 
-export function AssemblyPartsBlock() {
+export function AssemblyPartsBlock({ orderId }: { orderId: string }) {
   const canEdit = useHasPermission(Permission.OrdersUpdate)
   const { parts, addPart, updatePart, removePart } = useAssemblyPartsDraft()
   const [sheetMode, setSheetMode] = useState<'create' | 'edit' | null>(null)
@@ -128,6 +129,7 @@ export function AssemblyPartsBlock() {
             {parts.map((part) => (
               <AssemblyPartCard
                 key={part.key}
+                orderId={orderId}
                 part={part}
                 canEdit={canEdit}
                 onOpen={() => {
@@ -216,26 +218,14 @@ export function AssemblyPartsBlock() {
                       />
                     </TableCell>
                     <TableCell className={cn(cellPad, 'max-w-0')}>
-                      {canEdit ? (
-                        <Input
-                          key={`${part.key}:${part.comment}`}
-                          defaultValue={part.comment}
-                          placeholder="—"
-                          aria-label="Комментарий"
-                          className={ghostField}
-                          onBlur={(event) => {
-                            const next = event.target.value.trim()
-                            if (next === part.comment) {
-                              return
-                            }
-                            updatePart(part.key, { comment: next })
-                          }}
-                        />
-                      ) : (
-                        <span className="block truncate text-sm text-muted-foreground">
-                          {part.comment || '—'}
-                        </span>
-                      )}
+                      <AssemblyPartComment
+                        key={`${part.key}:${part.comment}`}
+                        orderId={orderId}
+                        part={part}
+                        canEdit={canEdit}
+                        floating
+                        onDraftUpdate={(comment) => updatePart(part.key, { comment })}
+                      />
                     </TableCell>
                     <TableCell className={cellPad}>
                       {canEdit ? (
@@ -521,12 +511,14 @@ function InlineQtyField({
 }
 
 function AssemblyPartCard({
+  orderId,
   part,
   canEdit,
   onOpen,
   onUpdate,
   onDelete,
 }: {
+  orderId: string
   part: AssemblyPartDraft
   canEdit: boolean
   onOpen: () => void
@@ -591,23 +583,13 @@ function AssemblyPartCard({
 
       <label className="mt-2 block space-y-1">
         <span className="text-[11px] font-medium text-muted-foreground">Комментарий</span>
-        {canEdit ? (
-          <Input
-            key={`${part.key}:${part.comment}`}
-            defaultValue={part.comment}
-            placeholder="—"
-            aria-label="Комментарий"
-            className={ghostField}
-            onBlur={(event) => {
-              const next = event.target.value.trim()
-              if (next !== part.comment) {
-                onUpdate(part.key, { comment: next })
-              }
-            }}
-          />
-        ) : (
-          <p className="text-sm text-muted-foreground">{part.comment || '—'}</p>
-        )}
+        <AssemblyPartComment
+          key={`${part.key}:${part.comment}`}
+          orderId={orderId}
+          part={part}
+          canEdit={canEdit}
+          onDraftUpdate={(comment) => onUpdate(part.key, { comment })}
+        />
       </label>
     </div>
   )

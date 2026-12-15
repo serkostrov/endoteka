@@ -317,6 +317,17 @@ export async function updateAssemblyPart(
   }
 }
 
+/** Комментарий к позиции: сохраняется сразу и пишется в историю сборки сообщением. */
+export async function setAssemblyPartComment(partId: string, comment: string): Promise<void> {
+  const { error } = await getSupabase().rpc('set_order_assembly_part_comment', {
+    p_part_id: partId,
+    p_comment: comment,
+  })
+  if (error) {
+    throw toAppError(error, 'Не удалось сохранить комментарий.')
+  }
+}
+
 export async function removeAssemblyPart(partId: string): Promise<void> {
   const { error } = await getSupabase().rpc('remove_order_assembly_part', {
     target_part_id: partId,

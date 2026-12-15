@@ -28,6 +28,7 @@ import { CLASSIFICATION_NONE, emptyToNull } from '../classification'
 import { useCreateDevice, useSerialSearch } from '../hooks/use-devices'
 import { createDeviceSchema, type CreateDeviceFormValues, type DeviceClassificationFormValues } from '../schemas'
 import { isDeviceDuplicateError, type Device } from '../services/devices-service'
+import { SerialCyrillicWarning } from './SerialCyrillicWarning'
 
 type CreateDeviceDialogProps = {
   open: boolean
@@ -167,6 +168,7 @@ export function CreateDeviceDialog({
                     />
                   </FormControl>
                   <FormMessage />
+                  <SerialCyrillicWarning value={field.value} />
                 </FormItem>
               )}
             />

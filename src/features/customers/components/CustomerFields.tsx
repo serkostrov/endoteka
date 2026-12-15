@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 
 import { useCustomerInnMatches } from '../hooks/use-customers'
 import { nameLabel, type CustomerFormValues } from '../schemas'
+import { formatRuPhone, RU_PHONE_PLACEHOLDER } from '@/lib/utils/phone'
 
 type CustomerFieldsProps = {
   form: UseFormReturn<CustomerFormValues>
@@ -117,7 +118,15 @@ export function CustomerFields({
           disabled={disabled}
         />
         <TextField form={form} name="city" label="Город" disabled={disabled} />
-        <TextField form={form} name="phone" label="Телефон" disabled={disabled} inputMode="tel" />
+        <TextField
+          form={form}
+          name="phone"
+          label="Телефон"
+          disabled={disabled}
+          inputMode="tel"
+          format={formatRuPhone}
+          placeholder={RU_PHONE_PLACEHOLDER}
+        />
         <TextField
           form={form}
           name="email"
@@ -164,6 +173,8 @@ function TextField({
   type,
   inputMode,
   autoComplete,
+  format,
+  placeholder,
 }: {
   form: UseFormReturn<CustomerFormValues>
   name: keyof CustomerFormValues
@@ -172,6 +183,9 @@ function TextField({
   type?: string
   inputMode?: 'tel' | 'numeric' | 'email' | 'text'
   autoComplete?: string
+  /** Преобразование при вводе (например, маска телефона). */
+  format?: (value: string) => string
+  placeholder?: string
 }) {
   return (
     <FormField
@@ -188,6 +202,8 @@ function TextField({
               type={type}
               inputMode={inputMode}
               autoComplete={autoComplete}
+              placeholder={placeholder}
+              onChange={(event) => field.onChange(format ? format(event.target.value) : event.target.value)}
             />
           </FormControl>
           <FormMessage />

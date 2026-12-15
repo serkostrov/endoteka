@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 
 import { useServiceTemplates } from '../hooks/use-services'
 import type { ServiceTemplate } from '../services/services-service'
+import { searchFieldClass } from '@/components/shared/search-field-style'
 
 type ServiceSearchFieldProps = {
   onSelect: (item: ServiceTemplate) => void
@@ -150,7 +151,7 @@ export function ServiceSearchField({
             disabled={disabled}
             autoComplete="off"
             placeholder="Найти услугу"
-            className="h-9 pl-8"
+            className={cn("h-9 pl-8", searchFieldClass)}
             onChange={(event) => {
               setSearch(event.target.value)
               setOpen(true)

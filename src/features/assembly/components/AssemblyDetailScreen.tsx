@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { ExternalLink, History, UserSquare2, Wrench, X } from 'lucide-react'
+import { ExternalLink, History, Cpu, UserSquare2, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { EntitySheetLink } from '@/components/shared/EntitySheetLink'
@@ -165,7 +165,7 @@ function AssemblyDetailCard({
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
             <div className="flex flex-col gap-5 rounded-[14px] bg-card px-4 py-4 shadow-[0_1px_3px_rgba(33,37,41,.08),0_0_0_1px_#E9ECEF] sm:px-5">
               <div className="grid divide-y divide-[#DEE2E6] border-y border-[#DEE2E6] md:grid-cols-2 md:divide-x md:divide-y-0">
-                <InfoCell icon={<Wrench className="size-3.5" aria-hidden="true" />} title="Прибор">
+                <InfoCell icon={<Cpu className="size-3.5" aria-hidden="true" />} title="Прибор">
                   <p className="truncate text-sm font-semibold">{assembly.deviceLabel || '—'}</p>
                   {serial ? <p className="truncate text-xs text-muted-foreground">{serial}</p> : null}
                 </InfoCell>
@@ -183,7 +183,7 @@ function AssemblyDetailCard({
                 </p>
               </section>
 
-              <AssemblyPartsBlock />
+              <AssemblyPartsBlock orderId={assembly.id} />
             </div>
           </div>
         </div>
@@ -231,12 +231,12 @@ function AssemblyDetailCard({
 
 function InfoCell({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 items-start gap-2 px-3 py-2.5">
-      <span className="mt-[1px] shrink-0 text-[#6C757D]">{icon}</span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="text-[11.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{title}</p>
-        {children}
-      </div>
+    <div className="flex min-w-0 flex-col gap-1 px-3 py-2.5">
+      <p className="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+        <span className="shrink-0 text-[#6C757D]">{icon}</span>
+        {title}
+      </p>
+      <div className="min-w-0">{children}</div>
     </div>
   )
 }

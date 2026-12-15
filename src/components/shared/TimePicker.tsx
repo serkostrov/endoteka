@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState, type Ref, type WheelEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { Clock } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useWheelScroll } from '@/hooks/use-wheel-scroll'
 import { cn } from '@/lib/utils'
 
 const HOURS = Array.from({ length: 24 }, (_, index) => index)
@@ -169,6 +170,7 @@ function TimeColumn({
   onSelect: (value: number) => void
 }) {
   const listRef = useRef<HTMLDivElement>(null)
+  const wheelRef = useWheelScroll<HTMLDivElement>()
   const selectedRef = useRef<HTMLButtonElement>(null)
 
   useLayoutEffect(() => {
@@ -184,9 +186,11 @@ function TimeColumn({
     <div className="w-16">
       <p className="mb-1.5 text-center text-xs font-medium text-muted-foreground">{label}</p>
       <div
-        ref={listRef}
+        ref={(node) => {
+          listRef.current = node
+          wheelRef(node)
+        }}
         className="max-h-52 overflow-y-auto overscroll-contain"
-        onWheel={handleScrollableWheel}
       >
         <div className="flex flex-col gap-0.5">
           {items.map((item) => {
@@ -212,17 +216,6 @@ function TimeColumn({
       </div>
     </div>
   )
-}
-
-/** Dialog/Sheet RemoveScroll глушит native wheel — крутим список вручную. */
-function handleScrollableWheel(event: WheelEvent<HTMLDivElement>) {
-  const el = event.currentTarget
-  if (el.scrollHeight <= el.clientHeight) {
-    return
-  }
-  event.preventDefault()
-  event.stopPropagation()
-  el.scrollTop += event.deltaY
 }
 
 function minuteOptions(current: number | null): number[] {

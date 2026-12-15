@@ -13,7 +13,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 
 import { CreateDeviceDialog } from './CreateDeviceDialog'
 import { DeviceDetailSheet } from './DeviceDetailScreen'
-import { DeviceRegistryTree } from './DeviceRegistryTree'
+import { DeviceRegistryPanels } from './DeviceRegistryPanels'
 import { DeviceTypesBrowser } from './DeviceTypesBrowser'
 
 type DevicesTab = 'registry' | 'types'
@@ -94,7 +94,7 @@ export function DevicesScreen() {
             />
           </FilterBar>
 
-          <DeviceRegistryTree search={debouncedSearch} onOpenDevice={openDevice} />
+          <DeviceRegistryPanels search={debouncedSearch} onOpenDevice={openDevice} />
         </>
       )}
 
