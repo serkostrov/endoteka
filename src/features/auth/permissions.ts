@@ -13,7 +13,8 @@ function isPermission(value: string): value is Permission {
 }
 
 export function hasPermission(user: AuthUser | null, permission: Permission): boolean {
-  return Boolean(user?.permissions.includes(permission))
+  // Руководителю можно всё и всегда, какие бы галочки ни стояли. То же правило в базе: has_permission().
+  return Boolean(user && (user.roles.includes(Role.Director) || user.permissions.includes(permission)))
 }
 
 export function hasRole(user: AuthUser | null, role: Role): boolean {

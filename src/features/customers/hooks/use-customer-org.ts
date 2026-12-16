@@ -2,16 +2,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
   deleteCustomerContact,
+  deleteCustomerLink,
   getCustomerOrg,
   saveCustomerContact,
+  saveCustomerLink,
   saveCustomerOrgCard,
   saveCustomerOrgDetails,
+  saveCustomerPersonCard,
   setCustomerKind,
   setCustomerLogo,
   uploadCustomerImage,
   type CustomerContactInput,
+  type CustomerLinkInput,
   type CustomerOrgDetails,
   type OrgCardDraft,
+  type PersonCardDraft,
 } from '../services/customer-org-service'
 
 const orgKey = (customerId: string) => ['customers', 'org', customerId] as const
@@ -30,6 +35,13 @@ export function useCustomerOrgMutations(customerId: string) {
       mutationFn: (draft: OrgCardDraft) => saveCustomerOrgCard(customerId, draft),
       onSuccess: refreshAll,
     }),
+    savePerson: useMutation({
+      mutationFn: (draft: PersonCardDraft) => saveCustomerPersonCard(customerId, draft),
+      onSuccess: refreshAll,
+    }),
+    // Связь видна в двух карточках — обновляем обе.
+    saveLink: useMutation({ mutationFn: (link: CustomerLinkInput) => saveCustomerLink(link), onSuccess: refreshAll }),
+    deleteLink: useMutation({ mutationFn: (link: CustomerLinkInput) => deleteCustomerLink(link), onSuccess: refreshAll }),
     setKind: useMutation({ mutationFn: (kind: string) => setCustomerKind(customerId, kind), onSuccess: refreshAll }),
     saveDetails: useMutation({
       mutationFn: (details: CustomerOrgDetails) => saveCustomerOrgDetails(customerId, details),

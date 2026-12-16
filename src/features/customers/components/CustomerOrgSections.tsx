@@ -42,6 +42,11 @@ function paletteFor(key: string): [string, string] {
   return PALETTE[Math.abs(hash) % PALETTE.length] ?? PALETTE[0]!
 }
 
+/** Название без формы собственности и кавычек — для инициалов. */
+function shortOrgName(name: string) {
+  return name.replace(/^(ООО|АО|ПАО|ЗАО|ИП|ОАО)\s*/i, '').replace(/[«»"]/g, '')
+}
+
 /** Сколько телефонов можно указать у контактного лица. */
 const MAX_PHONES = 6
 
@@ -51,7 +56,18 @@ const capClass = 'text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreg
 // Логотип и руководитель (в шапке карточки)
 // ---------------------------------------------------------------------------
 
-export function OrgLogo({ customerId, name, canEdit }: { customerId: string; name: string; canEdit: boolean }) {
+export function OrgLogo({
+  customerId,
+  name,
+  canEdit,
+  person = false,
+}: {
+  customerId: string
+  name: string
+  canEdit: boolean
+  /** Физлицо: круглое фото вместо квадратного логотипа. */
+  person?: boolean
+}) {
   const orgQuery = useCustomerOrg(customerId)
   const mutations = useCustomerOrgMutations(customerId)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -61,17 +77,32 @@ export function OrgLogo({ customerId, name, canEdit }: { customerId: string; nam
     if (!file) return
     try {
       await mutations.setLogo.mutateAsync(file)
-      toast.success('Логотип обновлён')
+      toast.success(person ? 'Фото обновлено' : 'Логотип обновлён')
     } catch (error) {
       toast.error(getErrorMessage(error))
     }
   }
 
+  const shape = person ? 'rounded-full' : 'rounded-[14px]'
+  const noun = person ? 'фото' : 'логотип'
+  const [personBg, personFg] = paletteFor(name)
+
   const tile = logoUrl ? (
-    <img src={logoUrl} alt={`Логотип ${name}`} className="size-full rounded-[14px] bg-card object-contain" />
+    <img
+      src={logoUrl}
+      alt={person ? name : `Логотип ${name}`}
+      className={cn('size-full bg-card', shape, person ? 'object-cover' : 'object-contain')}
+    />
+  ) : person ? (
+    <span
+      className={cn('flex size-full items-center justify-center text-[21px] font-bold', shape)}
+      style={{ backgroundColor: personBg, color: personFg }}
+    >
+      {getInitials(name)}
+    </span>
   ) : (
     <span className="flex size-full items-center justify-center rounded-[14px] bg-[#343A40] text-[21px] font-bold text-white">
-      {getInitials(name.replace(/^(ООО|АО|ПАО|ЗАО|ИП|ОАО)\s*/i, '').replace(/[«»"]/g, '')) || '—'}
+      {getInitials(shortOrgName(name)) || '—'}
     </span>
   )
 
@@ -85,9 +116,9 @@ export function OrgLogo({ customerId, name, canEdit }: { customerId: string; nam
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={mutations.setLogo.isPending}
-        className="size-full rounded-[14px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        aria-label={logoUrl ? 'Заменить логотип' : 'Загрузить логотип'}
-        title={logoUrl ? 'Заменить логотип' : 'Загрузить логотип'}
+        className={cn('size-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', shape)}
+        aria-label={logoUrl ? `Заменить ${noun}` : `Загрузить ${noun}`}
+        title={logoUrl ? `Заменить ${noun}` : `Загрузить ${noun}`}
       >
         {tile}
       </button>
@@ -96,7 +127,7 @@ export function OrgLogo({ customerId, name, canEdit }: { customerId: string; nam
           type="button"
           onClick={() => void mutations.setLogo.mutateAsync(null).catch((error) => toast.error(getErrorMessage(error)))}
           className="absolute -top-1.5 -right-1.5 hidden size-5 items-center justify-center rounded-full bg-card text-muted-foreground shadow-[0_1px_3px_rgba(0,0,0,.25)] group-hover:flex"
-          aria-label="Убрать логотип"
+          aria-label={`Убрать ${noun}`}
         >
           <X className="size-3" aria-hidden="true" />
         </button>
@@ -129,7 +160,7 @@ export function OrgDirectorLine({ customerId }: { customerId: string }) {
 // Реквизиты: руководитель, ОКПО, адреса, банк
 // ---------------------------------------------------------------------------
 
-function Row({ label, value }: { label: string; value: ReactNode }) {
+export function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
@@ -138,12 +169,13 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
-function Field({
+export function Field({
   label,
   value,
   onChange,
   className,
   phone,
+  placeholder,
 }: {
   label: string
   value: string
@@ -151,6 +183,7 @@ function Field({
   className?: string
   /** Поле телефона: маска «+7 (XXX) XXX-XX-XX». */
   phone?: boolean
+  placeholder?: string
 }) {
   return (
     <label className={cn('flex min-w-0 flex-col gap-1 text-xs font-medium text-[#495057]', className)}>
@@ -159,14 +192,14 @@ function Field({
         value={value}
         onChange={(event) => onChange(phone ? formatRuPhone(event.target.value) : event.target.value)}
         inputMode={phone ? 'tel' : undefined}
-        placeholder={phone ? RU_PHONE_PLACEHOLDER : undefined}
+        placeholder={phone ? RU_PHONE_PLACEHOLDER : placeholder}
         className="h-9"
       />
     </label>
   )
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2 border-t border-[#E9ECEF] pt-3 first:border-t-0 first:pt-0">
       <span className={capClass}>{title}</span>
@@ -175,8 +208,58 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Rows({ children }: { children: ReactNode }) {
+export function Rows({ children }: { children: ReactNode }) {
   return <dl className="m-0 grid grid-cols-[10rem_minmax(0,1fr)] gap-x-3 gap-y-1.5">{children}</dl>
+}
+
+/** Переключатель типа: две «таблетки» в серой подложке, выбранная — белая. */
+export function KindSwitch({
+  value,
+  locked,
+  onChange,
+}: {
+  value: string
+  locked: boolean
+  onChange: (kind: string) => void
+}) {
+  const kindOptions = [
+    { value: CustomerKind.Organization, label: 'Организация', icon: Building2 },
+    { value: CustomerKind.Individual, label: 'Физлицо', icon: UserRound },
+  ]
+
+  return (
+    <div className="flex items-center gap-3">
+      <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">Тип</span>
+      <div className="inline-flex gap-1 rounded-[10px] bg-[#E9ECEF] p-[3px]" role="radiogroup" aria-label="Тип контакта">
+        {kindOptions.map((option) => {
+          const active = value === option.value
+          const Icon = option.icon
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={locked && !active}
+              title={locked && !active ? 'Сменить тип можно в режиме «Изменить»' : undefined}
+              onClick={() => {
+                if (!active && !locked) onChange(option.value)
+              }}
+              className={cn(
+                'flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors',
+                active
+                  ? 'bg-card text-[#212529] shadow-[0_1px_2px_rgba(0,0,0,.1)]'
+                  : 'text-[#495057] hover:text-[#212529] disabled:cursor-not-allowed disabled:opacity-50',
+              )}
+            >
+              <Icon className={cn('size-3.5', active ? 'text-[#1C64D8]' : 'text-[#868E96]')} aria-hidden="true" />
+              {option.label}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -198,6 +281,7 @@ export function OrgDetailsSection({ customer, canEdit }: { customer: Customer; c
     ogrn: customer.ogrn,
     phone: customer.phone,
     email: customer.email,
+    city: customer.city,
     notes: customer.notes,
   }
 
@@ -237,46 +321,6 @@ export function OrgDetailsSection({ customer, canEdit }: { customer: Customer; c
     }
   })
 
-  const kindOptions = [
-    { value: CustomerKind.Organization, label: 'Организация', icon: Building2 },
-    { value: CustomerKind.Individual, label: 'Физлицо', icon: UserRound },
-  ]
-  const kindLocked = !draft
-  // Переключатель типа: две «таблетки» в серой подложке, выбранная — белая.
-  const kindControl = (
-    <div className="flex items-center gap-3">
-      <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">Тип</span>
-      <div className="inline-flex gap-1 rounded-[10px] bg-[#E9ECEF] p-[3px]" role="radiogroup" aria-label="Тип контакта">
-        {kindOptions.map((option) => {
-          const active = (draft ? draftKind : customer.kind) === option.value
-          const Icon = option.icon
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              disabled={kindLocked && !active}
-              title={kindLocked && !active ? 'Сменить тип можно в режиме «Изменить»' : undefined}
-              onClick={() => {
-                if (!active && !kindLocked) setDraftKind(option.value)
-              }}
-              className={cn(
-                'flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors',
-                active
-                  ? 'bg-card text-[#212529] shadow-[0_1px_2px_rgba(0,0,0,.1)]'
-                  : 'text-[#495057] hover:text-[#212529] disabled:cursor-not-allowed disabled:opacity-50',
-              )}
-            >
-              <Icon className={cn('size-3.5', active ? 'text-[#1C64D8]' : 'text-[#868E96]')} aria-hidden="true" />
-              {option.label}
-            </button>
-          )
-        })}
-      </div>
-    </div>
-  )
-
   const postalView = current.postalSameAsActual ? (
     <span className="font-normal text-muted-foreground">совпадает с фактическим</span>
   ) : (
@@ -302,7 +346,9 @@ export function OrgDetailsSection({ customer, canEdit }: { customer: Customer; c
         ) : null
       }
     >
-      <div className="mb-4">{kindControl}</div>
+      <div className="mb-4">
+        <KindSwitch value={draft ? draftKind : customer.kind} locked={!draft} onChange={setDraftKind} />
+      </div>
       {draft ? (
         <div className="flex flex-col gap-4">
           <Group title="Наименование">
@@ -338,6 +384,7 @@ export function OrgDetailsSection({ customer, canEdit }: { customer: Customer; c
             </div>
           </Group>
           <Group title="Адреса">
+            <Field label="Город" value={draft.city} onChange={(v) => set('city', v)} />
             <Field label="Юридический адрес" value={draft.legalAddress} onChange={(v) => set('legalAddress', v)} />
             <Field label="Фактический адрес" value={draft.actualAddress} onChange={(v) => set('actualAddress', v)} />
             <label className="flex items-center gap-2 text-sm">
@@ -417,6 +464,7 @@ export function OrgDetailsSection({ customer, canEdit }: { customer: Customer; c
           </Group>
           <Group title="Адреса">
             <Rows>
+              <Row label="Город" value={current.city} />
               <Row label="Юридический" value={current.legalAddress} />
               <Row label="Фактический" value={current.actualAddress} />
               <Row label="Почтовый" value={postalView} />
@@ -477,6 +525,34 @@ function ContactAvatar({ contact, size = 40 }: { contact: { photoUrl: string | n
   )
 }
 
+/** Плитка связи: логотип компании (квадрат) или фото человека (круг), иначе инициалы. */
+export function EntityImage({ name, url, round }: { name: string; url: string | null; round: boolean }) {
+  const shape = round ? 'rounded-full' : 'rounded-[10px]'
+  if (url) {
+    return <img src={url} alt="" className={cn('size-10 shrink-0 bg-card', shape, round ? 'object-cover' : 'object-contain')} />
+  }
+  const [bg, fg] = round ? paletteFor(name) : ['#343A40', '#FFFFFF']
+  return (
+    <span
+      className={cn('flex size-10 shrink-0 items-center justify-center text-sm font-bold', shape)}
+      style={{ backgroundColor: bg, color: fg }}
+      aria-hidden="true"
+    >
+      {getInitials(round ? name : shortOrgName(name)) || '—'}
+    </span>
+  )
+}
+
+/** Цветной ярлык роли или должности. */
+export function RoleTag({ children }: { children: string }) {
+  const [bg, fg] = paletteFor(children)
+  return (
+    <span className="rounded-md px-1.5 py-px text-[11px] font-semibold" style={{ backgroundColor: bg, color: fg }}>
+      {children}
+    </span>
+  )
+}
+
 const emptyContact: CustomerContactInput = {
   lastName: '',
   firstName: '',
@@ -484,10 +560,20 @@ const emptyContact: CustomerContactInput = {
   position: '',
   email: '',
   phones: [{ type: 'mobile', number: '', ext: '' }],
+  comment: '',
   photoPath: null,
 }
 
-export function OrgContactsSection({ customerId, canEdit }: { customerId: string; canEdit: boolean }) {
+export function OrgContactsSection({
+  customerId,
+  canEdit,
+  person = false,
+}: {
+  customerId: string
+  canEdit: boolean
+  /** У физлица это «Связанные лица»: водитель, помощник, родственник. */
+  person?: boolean
+}) {
   const orgQuery = useCustomerOrg(customerId)
   const mutations = useCustomerOrgMutations(customerId)
   const contacts = orgQuery.data?.contacts ?? []
@@ -497,7 +583,7 @@ export function OrgContactsSection({ customerId, canEdit }: { customerId: string
 
   return (
     <SectionCard
-      title={`Контакты${contacts.length ? ` · ${contacts.length}` : ''}`}
+      title={`${person ? 'Связанные лица' : 'Контакты'}${contacts.length ? ` · ${contacts.length}` : ''}`}
       actions={
         canEdit && editing !== 'new' ? (
           <Button type="button" size="sm" onClick={() => setEditing('new')}>
@@ -509,7 +595,7 @@ export function OrgContactsSection({ customerId, canEdit }: { customerId: string
     >
       <div className="flex flex-col">
         {contacts.length === 0 && editing !== 'new' ? (
-          <p className="text-sm text-muted-foreground">Контактных лиц пока нет.</p>
+          <p className="text-sm text-muted-foreground">{person ? 'Связанных лиц пока нет.' : 'Контактных лиц пока нет.'}</p>
         ) : null}
         {contacts.map((contact) =>
           editing === contact.id ? (
@@ -526,18 +612,16 @@ export function OrgContactsSection({ customerId, canEdit }: { customerId: string
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
                   {fullName(contact)}
-                  {contact.position ? (
-                    <span
-                      className="rounded-md px-1.5 py-px text-[11px] font-semibold"
-                      style={{ backgroundColor: paletteFor(contact.position)[0], color: paletteFor(contact.position)[1] }}
-                    >
-                      {contact.position}
-                    </span>
-                  ) : null}
+                  {contact.position ? <RoleTag>{contact.position}</RoleTag> : null}
                 </span>
                 <span className="text-[12.5px] break-words text-[#495057]">
                   {[...contact.phones.map(phoneText), contact.email].filter(Boolean).join(' · ') || '—'}
                 </span>
+                {contact.comment ? (
+                  <p className="mt-1 rounded-lg bg-[#F1F3F5] px-2.5 py-1.5 text-[12.5px] leading-5 break-words whitespace-pre-wrap text-[#495057]">
+                    {contact.comment}
+                  </p>
+                ) : null}
               </div>
               {canEdit ? (
                 <span className="flex shrink-0 gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
@@ -569,7 +653,7 @@ export function OrgContactsSection({ customerId, canEdit }: { customerId: string
       <ConfirmDialog
         open={Boolean(toDelete)}
         title="Удалить контакт"
-        description={toDelete ? `${fullName(toDelete)} будет удалён из организации.` : ''}
+        description={toDelete ? `${fullName(toDelete)} будет удалён из ${person ? 'карточки' : 'организации'}.` : ''}
         confirmLabel="Удалить"
         isPending={mutations.deleteContact.isPending}
         onOpenChange={(open) => {
@@ -587,6 +671,78 @@ export function OrgContactsSection({ customerId, canEdit }: { customerId: string
         }}
       />
     </SectionCard>
+  )
+}
+
+/** Список телефонов: тип, номер, добавочный; до шести. */
+export function PhonesEditor({
+  phones,
+  onChange,
+}: {
+  phones: ContactPhone[]
+  onChange: (phones: ContactPhone[]) => void
+}) {
+  function setPhone(index: number, patch: Partial<ContactPhone>) {
+    onChange(phones.map((phone, i) => (i === index ? { ...phone, ...patch } : phone)))
+  }
+
+  return (
+    <>
+      <span className="text-xs font-medium text-[#495057]">Телефоны (до {MAX_PHONES})</span>
+      {phones.map((phone, index) => (
+        <div key={index} className="grid grid-cols-[7.5rem_minmax(0,1fr)_5.5rem_2rem] items-center gap-1.5">
+          <select
+            value={phone.type}
+            onChange={(event) => setPhone(index, { type: event.target.value as ContactPhone['type'] })}
+            aria-label={`Тип телефона ${index + 1}`}
+            className="h-9 rounded-md border border-input bg-card px-2 text-sm"
+          >
+            <option value="mobile">Мобильный</option>
+            <option value="landline">Городской</option>
+          </select>
+          <Input
+            value={phone.number}
+            onChange={(event) => setPhone(index, { number: formatRuPhone(event.target.value) })}
+            aria-label={`Телефон ${index + 1}`}
+            inputMode="tel"
+            placeholder={RU_PHONE_PLACEHOLDER}
+            className="h-9"
+          />
+          {phone.type === 'landline' ? (
+            <Input
+              value={phone.ext}
+              onChange={(event) => setPhone(index, { ext: event.target.value })}
+              aria-label={`Добавочный ${index + 1}`}
+              placeholder="доб."
+              className="h-9"
+            />
+          ) : (
+            <span />
+          )}
+          {phones.length > 1 ? (
+            <button
+              type="button"
+              onClick={() => onChange(phones.filter((_, i) => i !== index))}
+              className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-[#E9ECEF]"
+              aria-label={`Убрать телефон ${index + 1}`}
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          ) : (
+            <span />
+          )}
+        </div>
+      ))}
+      {phones.length < MAX_PHONES ? (
+        <button
+          type="button"
+          onClick={() => onChange([...phones, { type: 'mobile', number: '', ext: '' }])}
+          className="self-start text-[13px] font-medium text-primary hover:underline"
+        >
+          + ещё телефон
+        </button>
+      ) : null}
+    </>
   )
 }
 
@@ -620,13 +776,6 @@ function ContactForm({
 
   function set<K extends keyof CustomerContactInput>(key: K, value: CustomerContactInput[K]) {
     setForm((current) => ({ ...current, [key]: value }))
-  }
-
-  function setPhone(index: number, patch: Partial<ContactPhone>) {
-    setForm((current) => ({
-      ...current,
-      phones: current.phones.map((phone, i) => (i === index ? { ...phone, ...patch } : phone)),
-    }))
   }
 
   async function pickPhoto(file: File | undefined) {
@@ -699,60 +848,18 @@ function ContactForm({
         <Field label="Должность / ярлык" value={form.position} onChange={(v) => set('position', v)} />
         <Field label="Почта" value={form.email} onChange={(v) => set('email', v)} />
       </div>
-      <span className="text-xs font-medium text-[#495057]">Телефоны (до {MAX_PHONES})</span>
-      {form.phones.map((phone, index) => (
-        <div key={index} className="grid grid-cols-[7.5rem_minmax(0,1fr)_5.5rem_2rem] items-center gap-1.5">
-          <select
-            value={phone.type}
-            onChange={(event) => setPhone(index, { type: event.target.value as ContactPhone['type'] })}
-            aria-label={`Тип телефона ${index + 1}`}
-            className="h-9 rounded-md border border-input bg-card px-2 text-sm"
-          >
-            <option value="mobile">Мобильный</option>
-            <option value="landline">Городской</option>
-          </select>
-          <Input
-            value={phone.number}
-            onChange={(event) => setPhone(index, { number: formatRuPhone(event.target.value) })}
-            aria-label={`Телефон ${index + 1}`}
-            inputMode="tel"
-            placeholder={RU_PHONE_PLACEHOLDER}
-            className="h-9"
-          />
-          {phone.type === 'landline' ? (
-            <Input
-              value={phone.ext}
-              onChange={(event) => setPhone(index, { ext: event.target.value })}
-              aria-label={`Добавочный ${index + 1}`}
-              placeholder="доб."
-              className="h-9"
-            />
-          ) : (
-            <span />
-          )}
-          {form.phones.length > 1 ? (
-            <button
-              type="button"
-              onClick={() => set('phones', form.phones.filter((_, i) => i !== index))}
-              className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-[#E9ECEF]"
-              aria-label={`Убрать телефон ${index + 1}`}
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
-          ) : (
-            <span />
-          )}
-        </div>
-      ))}
-      {form.phones.length < MAX_PHONES ? (
-        <button
-          type="button"
-          onClick={() => set('phones', [...form.phones, { type: 'mobile', number: '', ext: '' }])}
-          className="self-start text-[13px] font-medium text-primary hover:underline"
-        >
-          + ещё телефон
-        </button>
-      ) : null}
+      <PhonesEditor phones={form.phones} onChange={(phones) => set('phones', phones)} />
+      <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-[#495057]">
+        Комментарий
+        {/* Высота растёт вместе с текстом (field-sizing-content). */}
+        <Textarea
+          value={form.comment}
+          onChange={(event) => set('comment', event.target.value)}
+          rows={1}
+          placeholder="Например: звонить после 14:00"
+          className="min-h-9 py-1.5 leading-5 font-normal text-foreground"
+        />
+      </label>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onDone}>
           Отмена

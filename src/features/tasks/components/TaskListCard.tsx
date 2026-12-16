@@ -111,19 +111,20 @@ export function TaskListCard({ task, onOpen, selected, onSelectedChange }: TaskL
         </div>
 
         <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
-          {task.orderId && task.orderNumber ? (
+          {task.orders.map((order) => (
             <EntitySheetLink
+              key={order.id}
               kind={task.context === 'assembly' ? 'assembly' : 'order'}
-              id={task.orderId}
+              id={order.id}
               className="inline-flex max-w-full items-center gap-1 truncate text-primary hover:underline"
             >
               <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">
-                {task.context === 'assembly' ? `Сборка ${task.orderNumber}` : task.orderNumber}
-                {task.customerName ? ` · ${task.customerName}` : ''}
+                {task.context === 'assembly' ? `Сборка ${order.number}` : order.number}
+                {order.customerName ? ` · ${order.customerName}` : ''}
               </span>
             </EntitySheetLink>
-          ) : null}
+          ))}
           <span className="inline-flex min-w-0 items-center gap-1 truncate">
             <User className="size-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">

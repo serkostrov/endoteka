@@ -70,10 +70,13 @@ export function sameOrderDate(left: string | null | undefined, right: string | n
 
 export function canEditOrderCardField(
   field: { code: string },
-  permissions: { canUpdate: boolean; canAssign: boolean },
+  permissions: { canUpdate: boolean; canAssign: boolean; canEditDates: boolean },
 ) {
   if (field.code === OrderBuiltinField.Responsible) {
-    return permissions.canUpdate || permissions.canAssign
+    return permissions.canAssign
+  }
+  if (field.code === OrderBuiltinField.Deadline || field.code === OrderBuiltinField.ReadyDate) {
+    return permissions.canEditDates
   }
 
   return permissions.canUpdate

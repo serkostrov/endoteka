@@ -6,6 +6,13 @@ import type { Json } from '@/types/database'
 
 export type TaskContext = 'order' | 'assembly'
 
+/** Заказ, с которым связана задача. */
+export type TaskOrderRef = {
+  id: string
+  number: string
+  customerName: string
+}
+
 export type TaskListItem = {
   id: string
   title: string
@@ -15,9 +22,11 @@ export type TaskListItem = {
   dueDate: string | null
   priority: TaskPriority
   completed: boolean
+  /** Первый заказ задачи; все заказы — в orders. */
   orderId: string | null
   orderNumber: string
   customerName: string
+  orders: TaskOrderRef[]
   context: TaskContext
   createdBy: string | null
   createdByName: string
@@ -46,7 +55,7 @@ export type CreateTaskInput = {
   assigneeId: string | null
   dueDate: string | null
   priority: TaskPriority
-  orderId: string | null
+  orderIds: string[]
   context?: TaskContext
 }
 
@@ -89,6 +98,18 @@ function mapContext(value: string | undefined): TaskContext {
   return value === 'assembly' ? 'assembly' : 'order'
 }
 
+function mapOrderRefs(value: Json | undefined): TaskOrderRef[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value.flatMap((item) => {
+    const row = asRecord(item)
+    return row && typeof row.id === 'string'
+      ? [{ id: row.id, number: asString(row.number), customerName: asString(row.customer_name) }]
+      : []
+  })
+}
+
 function mapListItem(row: {
   id: string
   title: string
@@ -106,7 +127,8 @@ function mapListItem(row: {
   created_by_name: string
   created_at: string
   completed_at: string | null
-}): TaskListItem {
+}, linked: TaskOrderRef[]): TaskListItem {
+  const main = linked[0]
   return {
     id: row.id,
     title: row.title,
@@ -116,9 +138,10 @@ function mapListItem(row: {
     dueDate: mapDueDate(row.due_date),
     priority: mapPriority(row.priority),
     completed: row.completed,
-    orderId: row.order_id,
-    orderNumber: row.order_number,
-    customerName: row.customer_name ?? '',
+    orderId: main?.id ?? row.order_id,
+    orderNumber: main?.number ?? row.order_number,
+    customerName: main?.customerName ?? row.customer_name ?? '',
+    orders: linked,
     context: mapContext(row.context),
     createdBy: row.created_by,
     createdByName: row.created_by_name,
@@ -128,6 +151,8 @@ function mapListItem(row: {
 }
 
 function mapTask(row: Record<string, Json | undefined>): Task {
+  const orders = mapOrderRefs(row.orders)
+  const main = orders[0]
   return {
     id: asString(row.id),
     title: asString(row.title),
@@ -137,9 +162,10 @@ function mapTask(row: Record<string, Json | undefined>): Task {
     dueDate: mapDueDate(typeof row.due_date === 'string' ? row.due_date : null),
     priority: mapPriority(asString(row.priority, 'normal')),
     completed: asBoolean(row.completed),
-    orderId: typeof row.order_id === 'string' ? row.order_id : null,
-    orderNumber: asString(row.order_number),
-    customerName: asString(row.customer_name),
+    orderId: main?.id ?? (typeof row.order_id === 'string' ? row.order_id : null),
+    orderNumber: main?.number ?? asString(row.order_number),
+    customerName: main?.customerName ?? asString(row.customer_name),
+    orders,
     context: mapContext(asString(row.context, 'order')),
     createdBy: typeof row.created_by === 'string' ? row.created_by : null,
     createdByName: asString(row.created_by_name),
@@ -167,10 +193,22 @@ export async function listTasks(filters: TaskListFilters) {
   }
 
   const rows = data ?? []
+  const ordersByTask = await listTaskOrders(rows.map((row) => row.id))
   return {
-    items: rows.map(mapListItem),
+    items: rows.map((row) => mapListItem(row, ordersByTask.get(row.id) ?? [])),
     total: Number(rows[0]?.total_count ?? 0),
   }
+}
+
+async function listTaskOrders(taskIds: string[]): Promise<Map<string, TaskOrderRef[]>> {
+  if (taskIds.length === 0) {
+    return new Map()
+  }
+  const { data, error } = await getSupabase().rpc('list_task_orders', { p_task_ids: taskIds })
+  if (error) {
+    throw toAppError(error, 'Не удалось загрузить заказы задач.')
+  }
+  return new Map((data ?? []).map((row) => [row.task_id, mapOrderRefs(row.orders)]))
 }
 
 export async function getTask(id: string): Promise<Task> {
@@ -201,13 +239,28 @@ export async function countOpenTasks(): Promise<number> {
 }
 
 export async function createTask(input: CreateTaskInput): Promise<string> {
+  if (input.orderIds.length > 1) {
+    const { data, error } = await getSupabase().rpc('create_task_with_orders', {
+      p_title: input.title,
+      p_body: input.body,
+      p_assignee_id: input.assigneeId,
+      p_due_date: input.dueDate,
+      p_priority: input.priority,
+      p_order_ids: input.orderIds,
+    })
+    if (error) {
+      throw toAppError(error, 'Не удалось создать задачу.')
+    }
+    return data
+  }
+
   const { data, error } = await getSupabase().rpc('create_task', {
     p_title: input.title,
     p_body: input.body,
     p_assignee_id: input.assigneeId,
     p_due_date: input.dueDate,
     p_priority: input.priority,
-    p_order_id: input.orderId,
+    p_order_id: input.orderIds[0] ?? null,
     p_context: input.context ?? 'order',
   })
 
@@ -230,6 +283,14 @@ export async function updateTask(id: string, input: UpdateTaskInput): Promise<vo
 
   if (error) {
     throw toAppError(error, 'Не удалось сохранить задачу.')
+  }
+}
+
+/** Полный список заказов задачи, по порядку; пустой — задача без заказа. */
+export async function setTaskOrders(id: string, orderIds: string[]): Promise<void> {
+  const { error } = await getSupabase().rpc('set_task_orders', { p_task_id: id, p_order_ids: orderIds })
+  if (error) {
+    throw toAppError(error, 'Не удалось сохранить заказы задачи.')
   }
 }
 

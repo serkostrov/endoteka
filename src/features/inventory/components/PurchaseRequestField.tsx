@@ -1,149 +1,147 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
+import { InlineEditField } from '@/components/shared/InlineEditField'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
-import { getErrorMessage } from '@/lib/errors'
+import { formatQuantity } from '@/lib/constants/inventory'
+import { AppError, getErrorMessage } from '@/lib/errors'
 import { formatDateTime } from '@/lib/utils/date'
 
-import { useItemPurchaseRequest, useSetItemPurchaseRequest } from '../hooks/use-purchase'
-import type { PurchaseRequest } from '../services/purchase-service'
+import { useItemPurchaseRequest, useSetItemPurchaseRequest, useSetPurchaseStatus } from '../hooks/use-purchase'
 
 type PurchaseRequestFieldProps = {
   itemId: string
   unitName?: string
-  disabled?: boolean
+  canEdit: boolean
 }
 
 /**
- * Галочка «Список на закупку» в карточке позиции.
- * Сохраняется сразу, без кнопки «Сохранить»: галочка — при нажатии,
- * количество и комментарий — когда уходишь из поля.
+ * Галочка «В закупку»: ставит позицию в список на закупку и убирает из него.
+ * Пока позиция в списке, количество и комментарий правятся на месте.
  */
-export function PurchaseRequestField({ itemId, unitName, disabled = false }: PurchaseRequestFieldProps) {
+export function PurchaseRequestField({ itemId, unitName = '', canEdit }: PurchaseRequestFieldProps) {
   const query = useItemPurchaseRequest(itemId)
+  const save = useSetItemPurchaseRequest(itemId)
+  const setStatus = useSetPurchaseStatus()
+  const [toggling, setToggling] = useState(false)
   const request = query.data ?? null
 
-  if (query.isLoading) {
-    return <div className="h-12 animate-pulse rounded-lg bg-muted" aria-busy="true" />
+  // База принимает количество и комментарий вместе. Держим последние значения и пишем по очереди,
+  // чтобы правка одного поля не вернула старое значение другого.
+  const latest = useRef({ quantity: 1, comment: '' })
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  useEffect(() => {
+    latest.current = { quantity: request?.quantity ?? 1, comment: request?.comment ?? '' }
+  }, [request])
+
+  function change(patch: { quantity?: number; comment?: string }) {
+    const next = { ...latest.current, ...patch }
+    latest.current = next
+    const run = queue.current.then(async () => {
+      try {
+        await save.mutateAsync({ inList: true, ...next })
+        toast.success('Сохранено')
+      } catch (error) {
+        toast.error(getErrorMessage(error))
+        throw error
+      }
+    })
+    queue.current = run.catch(() => undefined)
+    return run
   }
 
-  // key: при смене данных с сервера поля берут свежие значения.
-  return (
-    <PurchaseRequestEditor
-      key={request ? `${request.itemId}|${request.quantity}|${request.comment}` : 'none'}
-      itemId={itemId}
-      request={request}
-      unitName={unitName}
-      disabled={disabled}
-    />
-  )
-}
-
-function PurchaseRequestEditor({
-  itemId,
-  request,
-  unitName,
-  disabled,
-}: {
-  itemId: string
-  request: PurchaseRequest | null
-  unitName?: string
-  disabled: boolean
-}) {
-  const save = useSetItemPurchaseRequest(itemId)
-  const inList = Boolean(request)
-  const [quantityText, setQuantityText] = useState(request ? String(request.quantity) : '1')
-  const [comment, setComment] = useState(request?.comment ?? '')
-  const busy = disabled || save.isPending
-
-  async function persist(next: { inList: boolean; quantity: number; comment: string }, okMessage?: string) {
+  async function toggle(inList: boolean) {
+    const before = request
+    setToggling(true)
     try {
-      await save.mutateAsync(next)
-      if (okMessage) {
-        toast.success(okMessage)
+      await save.mutateAsync({ inList, quantity: 1, comment: '' })
+      if (inList) {
+        toast.success('Добавлено в список на закупку')
+      } else {
+        toast.success('Убрано из списка на закупку', {
+          action: before
+            ? {
+                label: 'Вернуть',
+                onClick: () => {
+                  void (async () => {
+                    try {
+                      await save.mutateAsync({ inList: true, quantity: before.quantity, comment: before.comment })
+                      if (before.status === 'ordered') {
+                        await setStatus.mutateAsync({ itemId, status: before.status })
+                      }
+                    } catch (error) {
+                      toast.error(getErrorMessage(error))
+                    }
+                  })()
+                },
+              }
+            : undefined,
+        })
       }
     } catch (error) {
       toast.error(getErrorMessage(error))
+    } finally {
+      setToggling(false)
     }
   }
 
-  function parsedQuantity() {
-    const value = Number(quantityText.replace(',', '.'))
-    return Number.isFinite(value) && value > 0 ? value : null
-  }
-
-  function handleToggle(checked: boolean) {
-    if (checked) {
-      void persist({ inList: true, quantity: parsedQuantity() ?? 1, comment }, 'Добавлено в список на закупку')
-    } else {
-      void persist({ inList: false, quantity: 1, comment: '' }, 'Убрано из списка на закупку')
-    }
-  }
-
-  function handleBlurSave() {
-    if (!request) {
-      return
-    }
-    const quantity = parsedQuantity()
-    if (quantity === null) {
-      toast.error('Количество для закупки должно быть больше нуля')
-      setQuantityText(String(request.quantity))
-      return
-    }
-    if (quantity === request.quantity && comment.trim() === request.comment) {
-      return
-    }
-    void persist({ inList: true, quantity, comment: comment.trim() })
+  if (query.error) {
+    return <p className="text-sm text-destructive">{getErrorMessage(query.error)}</p>
   }
 
   return (
-    <div className="space-y-3">
+    <div>
       <label className="flex items-start gap-2 text-sm">
         <Checkbox
-          checked={inList}
-          onCheckedChange={(next) => handleToggle(next === true)}
-          disabled={busy}
+          checked={request !== null}
+          disabled={!canEdit || toggling || query.isLoading}
+          onCheckedChange={(next) => void toggle(next === true)}
           className="mt-0.5"
         />
         <span className="min-w-0">
-          <span className="font-medium">Список на закупку</span>
-          <span className="mt-0.5 block text-muted-foreground">
-            Позиция появится на складе во вкладке «Список на закупку».
+          <span className="font-medium">В закупку</span>
+          <span className="mt-0.5 block text-[13px] text-muted-foreground">
+            {query.isLoading
+              ? 'Загрузка…'
+              : request
+                ? [
+                    `${request.status === 'ordered' ? 'Заказано' : 'В списке на закупку'}, добавил ${request.addedByName || 'неизвестно'}`,
+                    request.addedAt ? formatDateTime(request.addedAt) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(', ')
+                : 'Нет в списке на закупку.'}
           </span>
         </span>
       </label>
-
-      {inList ? (
-        <div className="space-y-2 pl-6">
-          <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
-            <label className="grid gap-1 text-sm">
-              <span className="text-muted-foreground">Сколько купить{unitName ? `, ${unitName}` : ''}</span>
-              <Input
-                inputMode="decimal"
-                value={quantityText}
-                disabled={busy}
-                onChange={(event) => setQuantityText(event.target.value)}
-                onBlur={handleBlurSave}
-              />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="text-muted-foreground">Комментарий</span>
-              <Input
-                value={comment}
-                disabled={busy}
-                placeholder="Необязательно: у кого брать, срочность"
-                onChange={(event) => setComment(event.target.value)}
-                onBlur={handleBlurSave}
-              />
-            </label>
-          </div>
-          {request?.addedAt ? (
-            <p className="text-xs text-muted-foreground">
-              Добавил: {request.addedByName || 'неизвестно'}, {formatDateTime(request.addedAt)}
-              {request.status === 'ordered' ? ' · заказано' : ''}
-            </p>
-          ) : null}
+      {request ? (
+        <div className="mt-1 ml-4 grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-1 text-[13.5px] [&>span]:py-[5px] [&>span]:pl-2 [&>span]:leading-5 [&>span]:text-muted-foreground">
+          <span>Купить</span>
+          <InlineEditField
+            ariaLabel="Количество для закупки"
+            value={String(request.quantity)}
+            format={(text) => `${formatQuantity(Number(text.replace(',', '.')) || 0)} ${unitName}`.trim()}
+            inputMode="decimal"
+            disabled={!canEdit}
+            className="font-medium"
+            onSave={async (text) => {
+              const quantity = Number(text.replace(/\s/g, '').replace(',', '.'))
+              if (!Number.isFinite(quantity) || quantity <= 0) {
+                const error = new AppError('VALIDATION', 'Количество для закупки должно быть больше нуля.')
+                toast.error(error.message)
+                throw error
+              }
+              await change({ quantity })
+            }}
+          />
+          <span>Комментарий</span>
+          <InlineEditField
+            ariaLabel="Комментарий к закупке"
+            value={request.comment}
+            placeholder="У кого брать, срочность"
+            disabled={!canEdit}
+            onSave={(comment) => change({ comment })}
+          />
         </div>
       ) : null}
     </div>

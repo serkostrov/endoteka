@@ -4,8 +4,10 @@ import { queryKeys } from '@/lib/query-keys'
 import type { Permission } from '@/lib/constants/permissions'
 
 import {
+  countRoleMembers,
   createRole,
   deleteRole,
+  listAllRolePermissions,
   listAssignableRoles,
   listRolePermissionCodes,
   listRoles,
@@ -33,6 +35,20 @@ export function useRolePermissions(roleId: string | undefined) {
     queryKey: roleId ? queryKeys.roles.detail(roleId) : queryKeys.roles.all,
     queryFn: () => listRolePermissionCodes(roleId ?? ''),
     enabled: Boolean(roleId),
+  })
+}
+
+export function useRoleHeadcount() {
+  return useQuery({
+    queryKey: [...queryKeys.roles.all, 'headcount'],
+    queryFn: countRoleMembers,
+  })
+}
+
+export function useAccessMatrix() {
+  return useQuery({
+    queryKey: [...queryKeys.roles.all, 'matrix'],
+    queryFn: listAllRolePermissions,
   })
 }
 

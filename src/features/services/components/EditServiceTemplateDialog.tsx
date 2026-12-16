@@ -89,7 +89,7 @@ function EditServiceTemplateForm({
   onSavedToCatalog?: (values: ServiceTemplateFormValues) => void
 }) {
   const canEditCatalog = useHasPermission(Permission.SettingsUpdate)
-  const canEditOrder = useHasPermission(Permission.OrdersUpdate)
+  const canEditOrder = useHasPermission(Permission.OrdersEditPrices)
   const updateCatalog = useUpdateServiceTemplate(item.id)
   const updateOrderLine = useUpdateOrderServiceLineForOrder(orderLine?.orderId ?? '')
   const remove = useDeleteServiceTemplate()

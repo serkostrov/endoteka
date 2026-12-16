@@ -53,7 +53,8 @@ export const sheets = {
   customer: (id: string, opts?: { edit?: boolean }) => sheetPath(routes.customers, 'customer', id, opts),
   device: (id: string, opts?: { edit?: boolean }) => sheetPath(routes.devices, 'device', id, opts),
   item: (id: string, opts?: { edit?: boolean }) => sheetPath(routes.inventoryItems, 'item', id, opts),
-  count: (id: string) => `${routes.inventoryCounts}?count=${encodeURIComponent(id)}`,
+  // Инвентаризация — вкладка «Склада».
+  count: (id: string) => `${routes.inventory}?tab=counts&count=${encodeURIComponent(id)}`,
   sale: (id: string) => `${routes.sales}?sale=${encodeURIComponent(id)}`,
   receipt: (id: string) => `${routes.inventoryReceipts}?receipt=${encodeURIComponent(id)}`,
   writeOff: (id: string) => `${routes.inventoryWriteOffs}?writeOff=${encodeURIComponent(id)}`,

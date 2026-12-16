@@ -30,6 +30,7 @@ import { formatFileSize } from '@/lib/utils/file'
 import { cn } from '@/lib/utils'
 
 import { useDeleteOrderAttachment, useOrderAttachments, useUploadOrderFile } from '../hooks/use-orders'
+import { useCanDeleteFile } from '../hooks/use-order-rights'
 import type { OrderAttachment } from '../services/orders-service'
 
 type OrderAttachmentsTabProps = {
@@ -37,10 +38,8 @@ type OrderAttachmentsTabProps = {
 }
 
 export function OrderAttachmentsTab({ orderId }: OrderAttachmentsTabProps) {
-  const canUpdate = useHasPermission(Permission.OrdersUpdate)
-  const canCreate = useHasPermission(Permission.OrdersCreate)
-  const canAddFiles = canUpdate || canCreate
-  const canDelete = canUpdate
+  const canAddFiles = useHasPermission(Permission.OrdersComment)
+  const canDeleteFile = useCanDeleteFile()
   const attachmentsQuery = useOrderAttachments(orderId)
   const upload = useUploadOrderFile(orderId)
   const remove = useDeleteOrderAttachment(orderId)
@@ -57,6 +56,7 @@ export function OrderAttachmentsTab({ orderId }: OrderAttachmentsTabProps) {
   }
 
   const items = attachmentsQuery.data ?? []
+  const canDelete = items.some(canDeleteFile)
   const photoItems = items.filter((item) => item.kind === 'photo' && item.signedUrl)
   const photos: ImageLightboxItem[] = photoItems.map((item) => ({
     id: item.id,
@@ -172,14 +172,16 @@ export function OrderAttachmentsTab({ orderId }: OrderAttachmentsTabProps) {
                     </TableCell>
                     {canDelete ? (
                       <TableCell className="w-12" onClick={(event) => event.stopPropagation()}>
-                        <IconActionButton
-                          label="Удалить"
-                          variant="ghost"
-                          disabled={remove.isPending}
-                          onClick={() => setDeleteTarget(item)}
-                        >
-                          <Trash2 />
-                        </IconActionButton>
+                        {canDeleteFile(item) ? (
+                          <IconActionButton
+                            label="Удалить"
+                            variant="ghost"
+                            disabled={remove.isPending}
+                            onClick={() => setDeleteTarget(item)}
+                          >
+                            <Trash2 />
+                          </IconActionButton>
+                        ) : null}
                       </TableCell>
                     ) : null}
                   </TableRow>
@@ -201,7 +203,7 @@ export function OrderAttachmentsTab({ orderId }: OrderAttachmentsTabProps) {
         items={photos}
         index={viewerIndex ?? 0}
         onIndexChange={setViewerIndex}
-        onDelete={canDelete ? handleDeletePhoto : undefined}
+        onDelete={canDeleteFile(photoItems[viewerIndex ?? 0]) ? handleDeletePhoto : undefined}
       />
 
       <PdfViewer

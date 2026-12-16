@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { OrderDeadlineHint } from './OrderBadges'
 import { OrderStatusMenu } from './OrderStatusActions'
 import { useMoveOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
+import { useOrderRights } from '../hooks/use-order-rights'
 import { groupStatusCatalog, hexToRgba, isClosedStatusGroup, type OrderStatusCatalogItem } from '../lib/status-catalog'
 import type { OrderListItem } from '../services/orders-service'
 
@@ -250,11 +251,12 @@ function OrderKanbanCard({
   onDragStart: () => void
   onDragEnd: () => void
 }) {
+  const { canChangeStatus } = useOrderRights(order)
   const suppressClick = useRef(false)
 
   return (
     <article
-      draggable
+      draggable={canChangeStatus}
       className={cn(
         'cursor-grab rounded-lg border border-border bg-card p-3 shadow-xs active:cursor-grabbing',
         'border-l-[3px]',
@@ -308,7 +310,7 @@ function OrderKanbanCard({
           </div>
         </CardField>
         <CardField label="Прибор">{order.deviceLabel}</CardField>
-        <CardField label="Клиент">{order.customerName}</CardField>
+        {order.customerName ? <CardField label="Клиент">{order.customerName}</CardField> : null}
         <CardField label="Серийный номер">{order.serialNumber || '—'}</CardField>
         <CardField label="Ответственный">{order.responsibleName || 'Не назначен'}</CardField>
       </dl>

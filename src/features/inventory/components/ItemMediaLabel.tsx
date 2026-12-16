@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Printer, WandSparkles } from 'lucide-react'
 import QRCode from 'qrcode'
 import { toast } from 'sonner'
-import type { UseFormReturn } from 'react-hook-form'
 
 import { EntityPhotoStrip } from '@/components/shared/EntityPhotoStrip'
 import { ImageLightbox, ImageGalleryGrid, type ImageLightboxItem } from '@/components/shared/ImageLightbox'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PhotoGallery } from '@/components/shared/PhotoGallery'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -18,13 +15,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useHasPermission } from '@/features/auth'
 import { TemplateRenderer } from '@/features/documents/components/TemplateRenderer'
 import { useDocumentTemplate, useDocumentTemplates } from '@/features/documents/hooks/use-documents'
 import {
-  barcodeTypeLabels,
-  BARCODE_TYPES,
-  generateBarcodeValue,
   isBarcodeType,
   labelPayload,
   renderLinearBarcode,
@@ -35,7 +28,6 @@ import {
   DocumentSourceType,
   sourceTypeForTemplate,
 } from '@/lib/constants/documents'
-import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { pickImageFiles } from '@/lib/pick-image-files'
 
@@ -53,50 +45,24 @@ import {
 import {
   itemLabelDocumentContext,
   itemLabelMetaLine,
-  printItemLabels,
   toPrintableItemLabel,
   type PrintableItemLabel,
 } from '../lib/print-item-labels'
-import type { InventoryItemFormValues } from '../schemas'
+import { ItemLabelPrintButton } from './ItemLabelPrintButton'
 import { INVENTORY_ITEM_PHOTO_ACCEPT, type InventoryItem } from '../services/inventory-service'
 
-type ItemMediaLabelProps = {
-  item: InventoryItem
-  form: UseFormReturn<InventoryItemFormValues>
-  canEdit: boolean
-}
-
-export function ItemMediaLabel({ item, form, canEdit }: ItemMediaLabelProps) {
-  const name = form.watch('name')
-  const code = form.watch('code')
-  const article = form.watch('article')
-  const barcode = form.watch('barcode')
-  const barcodeTypeRaw = form.watch('barcodeType')
-  const barcodeType: BarcodeType = isBarcodeType(barcodeTypeRaw) ? barcodeTypeRaw : 'code128'
-
+/** Фото (большое и ряд маленьких) и этикетка со штрихкодом. Сам штрихкод меняется в блоке «Данные». */
+export function ItemMediaSection({ item, canEdit }: { item: InventoryItem; canEdit: boolean }) {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
   const [galleryOpen, setGalleryOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const photosQuery = useInventoryItemPhotos(item.id)
   const upload = useUploadInventoryItemPhoto(item.id)
   const removePhoto = useDeleteInventoryItemPhoto(item.id)
   const setCover = useSetInventoryItemPhotoCover(item.id)
+  const uploading = upload.isPending || setCover.isPending
 
-  const getSnapshot = useCallback(
-    () =>
-      toPrintableItemLabel({
-        name,
-        code,
-        article,
-        barcode,
-        barcodeType,
-      }),
-    [article, barcode, barcodeType, code, name],
-  )
-
-  useRegisterItemLabelSnapshot(getSnapshot)
-
-  const payload = labelPayload(barcode)
   const photos = photosQuery.data ?? []
   const lightboxItems: ImageLightboxItem[] = photos
     .filter((photo) => photo.signedUrl)
@@ -145,40 +111,29 @@ export function ItemMediaLabel({ item, form, canEdit }: ItemMediaLabelProps) {
   }
 
   return (
-    <div className="space-y-3">
-      <div className="grid items-stretch gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
-        <EntityPhotoStrip
-          canEdit={canEdit}
-          photos={lightboxItems}
-          uploading={upload.isPending || setCover.isPending}
-          onAdd={() => void handleAddPhotos()}
-          onOpen={(index) => setViewerIndex(index)}
-          onOpenGallery={() => setGalleryOpen(true)}
-          onSetCover={
-            canEdit
-              ? (photo) => {
-                  if (photo.id) {
-                    void handleSetCover(photo.id)
-                  }
-                }
-              : undefined
-          }
-        />
-        <LabelPreviewCard
-          canEdit={canEdit}
-          barcodeType={barcodeType}
-          barcode={barcode}
-          payload={payload}
-          snapshot={getSnapshot()}
-          onTypeChange={(next) => {
-            form.setValue('barcodeType', next, { shouldDirty: true })
-          }}
-          onBarcodeChange={(next) => form.setValue('barcode', next, { shouldDirty: true })}
-          onGenerate={() => {
-            const next = generateBarcodeValue(barcodeType)
-            form.setValue('barcode', next, { shouldDirty: true })
-          }}
-        />
+    <section className="rounded-xl border bg-card p-3.5">
+      <div className="grid items-stretch gap-4 sm:grid-cols-[minmax(0,1fr)_15rem]">
+        {lightboxItems.length > 0 ? (
+          <PhotoGallery
+            photos={lightboxItems}
+            selectedId={selectedId}
+            canEdit={canEdit}
+            uploading={uploading}
+            onSelect={setSelectedId}
+            onOpen={setViewerIndex}
+            onAdd={() => void handleAddPhotos()}
+            className="h-48"
+          />
+        ) : (
+          <EntityPhotoStrip
+            canEdit={canEdit}
+            photos={lightboxItems}
+            uploading={uploading}
+            onAdd={() => void handleAddPhotos()}
+            onOpen={setViewerIndex}
+          />
+        )}
+        <ItemLabelCard item={item} />
       </div>
 
       <ImageGalleryGrid
@@ -201,10 +156,9 @@ export function ItemMediaLabel({ item, form, canEdit }: ItemMediaLabelProps) {
         onSetCover={
           canEdit
             ? async (entry) => {
-                if (!entry.id) {
-                  return
+                if (entry.id) {
+                  await handleSetCover(entry.id)
                 }
-                await setCover.mutateAsync(entry.id)
               }
             : undefined
         }
@@ -221,37 +175,19 @@ export function ItemMediaLabel({ item, form, canEdit }: ItemMediaLabelProps) {
             : undefined
         }
       />
-    </div>
+    </section>
   )
 }
 
-function LabelPreviewCard({
-  canEdit,
-  barcodeType,
-  barcode,
-  payload,
-  snapshot,
-  onTypeChange,
-  onBarcodeChange,
-  onGenerate,
-}: {
-  canEdit: boolean
-  barcodeType: BarcodeType
-  barcode: string
-  payload: string
-  snapshot: ReturnType<typeof toPrintableItemLabel>
-  onTypeChange: (type: BarcodeType) => void
-  onBarcodeChange: (value: string) => void
-  onGenerate: () => void
-}) {
+function ItemLabelCard({ item }: { item: InventoryItem }) {
   const labelPrint = useItemLabelPrint()
   const templatesQuery = useDocumentTemplates(DocumentKind.Label, '')
-  const canReceive = useHasPermission(Permission.InventoryReceive)
-  const canReadDocs = useHasPermission(Permission.DocumentsRead)
-  const canCreateDocs = useHasPermission(Permission.DocumentsCreate)
-  const canPrintDocs = useHasPermission(Permission.DocumentsPrint)
-  const canPrint = canReceive || canReadDocs || canCreateDocs || canPrintDocs
-  const [printPending, setPrintPending] = useState(false)
+  const snapshot = useMemo(() => toPrintableItemLabel(item), [item])
+  const barcodeType: BarcodeType = isBarcodeType(snapshot.barcodeType) ? snapshot.barcodeType : 'code128'
+  const payload = labelPayload(snapshot.barcode)
+  const getSnapshot = useCallback(() => snapshot, [snapshot])
+
+  useRegisterItemLabelSnapshot(getSnapshot)
 
   const itemLabelTemplates = useMemo(
     () =>
@@ -260,7 +196,6 @@ function LabelPreviewCard({
       ),
     [templatesQuery.data],
   )
-
   const templateId = labelPrint?.templateId ?? BUILTIN_ITEM_LABEL_TEMPLATE_ID
   const resolvedTemplateId = useResolvedItemLabelTemplateId(templateId, itemLabelTemplates)
 
@@ -270,92 +205,20 @@ function LabelPreviewCard({
     }
   }, [labelPrint, resolvedTemplateId, templateId])
 
-  async function handlePrint() {
-    setPrintPending(true)
-    try {
-      await printItemLabels([snapshot], resolvedTemplateId)
-      toast.success('Этикетка отправлена на печать')
-    } catch (error) {
-      toast.error(getErrorMessage(error))
-    } finally {
-      setPrintPending(false)
-    }
-  }
-
   return (
     <div className="flex h-full min-h-[14rem] flex-col gap-2">
-      <div className="flex shrink-0 flex-col gap-1.5">
-        <div className="flex items-center gap-2">
-          <Label className="sr-only">Тип штрихкода</Label>
-          <Select
-            value={barcodeType}
-            disabled={!canEdit}
-            onValueChange={(value) => {
-              if (isBarcodeType(value)) {
-                onTypeChange(value)
-              }
-            }}
-          >
-            <SelectTrigger className="h-8 min-w-0 flex-1 text-xs" aria-label="Тип штрихкода">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent searchable>
-              {BARCODE_TYPES.map((type) => (
-                <SelectItem key={type} value={type}>
-                  {barcodeTypeLabels[type]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {canEdit ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label="Сгенерировать код"
-              title="Сгенерировать код"
-              onClick={onGenerate}
-            >
-              <WandSparkles className="size-4" />
-            </Button>
-          ) : null}
-          {canPrint ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label={printPending ? 'Подготовка…' : 'Распечатать этикетку'}
-              title="Распечатать этикетку"
-              disabled={printPending}
-              onClick={() => void handlePrint()}
-            >
-              <Printer className="size-4" />
-            </Button>
-          ) : null}
-        </div>
-        <ItemLabelTemplateSelect
-          value={resolvedTemplateId}
-          templates={itemLabelTemplates}
-          onChange={(value) => labelPrint?.setTemplateId(value)}
-        />
-      </div>
-
       <ItemLabelLivePreview
         templateId={resolvedTemplateId}
         snapshot={snapshot}
         barcodeType={barcodeType}
         payload={payload}
       />
-
-      <Input
-        value={barcode}
-        disabled={!canEdit}
-        placeholder="Значение штрихкода"
-        className="h-8 shrink-0 truncate font-mono text-xs"
-        inputMode={barcodeType === 'code128' || barcodeType === 'qr' ? 'text' : 'numeric'}
-        onChange={(event) => onBarcodeChange(event.target.value)}
-        aria-label="Значение штрихкода"
+      <ItemLabelTemplateSelect
+        value={resolvedTemplateId}
+        templates={itemLabelTemplates}
+        onChange={(value) => labelPrint?.setTemplateId(value)}
       />
+      <ItemLabelPrintButton fallback={snapshot} text="Печать" className="w-full" />
     </div>
   )
 }
@@ -544,90 +407,6 @@ function BarcodeGlyph({ type, payload }: { type: BarcodeType; payload: string })
       <p className="shrink-0 truncate text-center font-mono text-[10px] leading-none tracking-normal text-black">
         {rendered.payload}
       </p>
-    </div>
-  )
-}
-
-/** Read-only media strip for viewers without edit rights. */
-export function ItemMediaLabelReadonly({ item }: { item: InventoryItem }) {
-  const photosQuery = useInventoryItemPhotos(item.id)
-  const labelPrint = useItemLabelPrint()
-  const templatesQuery = useDocumentTemplates(DocumentKind.Label, '')
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null)
-  const [galleryOpen, setGalleryOpen] = useState(false)
-  const snapshot = toPrintableItemLabel(item)
-  const barcodeType = isBarcodeType(snapshot.barcodeType) ? snapshot.barcodeType : 'code128'
-  const payload = labelPayload(snapshot.barcode)
-
-  useRegisterItemLabelSnapshot(() => snapshot)
-
-  const itemLabelTemplates = useMemo(
-    () =>
-      (templatesQuery.data ?? []).filter(
-        (template) => sourceTypeForTemplate(template.kind, template.code) === DocumentSourceType.Item,
-      ),
-    [templatesQuery.data],
-  )
-  const templateId = labelPrint?.templateId ?? BUILTIN_ITEM_LABEL_TEMPLATE_ID
-  const resolvedTemplateId = useResolvedItemLabelTemplateId(templateId, itemLabelTemplates)
-
-  useEffect(() => {
-    if (labelPrint && resolvedTemplateId !== templateId) {
-      labelPrint.setTemplateId(resolvedTemplateId)
-    }
-  }, [labelPrint, resolvedTemplateId, templateId])
-
-  const photos = (photosQuery.data ?? [])
-    .filter((photo) => photo.signedUrl)
-    .map((photo) => ({
-      id: photo.id,
-      src: photo.signedUrl as string,
-      alt: photo.fileName || 'Фото',
-      title: photo.fileName || 'Фото',
-    }))
-
-  return (
-    <div className="grid items-stretch gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)]">
-      <EntityPhotoStrip
-        canEdit={false}
-        photos={photos}
-        uploading={false}
-        onAdd={() => undefined}
-        onOpen={(index) => setViewerIndex(index)}
-        onOpenGallery={() => setGalleryOpen(true)}
-      />
-      <div className="flex h-full min-h-[14rem] flex-col gap-2">
-        <p className="shrink-0 text-xs text-muted-foreground">{barcodeTypeLabels[barcodeType]}</p>
-        <ItemLabelTemplateSelect
-          value={resolvedTemplateId}
-          templates={itemLabelTemplates}
-          onChange={(value) => labelPrint?.setTemplateId(value)}
-        />
-        <ItemLabelLivePreview
-          templateId={resolvedTemplateId}
-          snapshot={snapshot}
-          barcodeType={barcodeType}
-          payload={payload}
-        />
-        <p className="truncate font-mono text-xs text-muted-foreground">{snapshot.barcode || '—'}</p>
-      </div>
-      <ImageGalleryGrid
-        open={galleryOpen}
-        onOpenChange={setGalleryOpen}
-        items={photos}
-        onSelect={(index) => setViewerIndex(index)}
-      />
-      <ImageLightbox
-        open={viewerIndex !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setViewerIndex(null)
-          }
-        }}
-        items={photos}
-        index={viewerIndex ?? 0}
-        onIndexChange={setViewerIndex}
-      />
     </div>
   )
 }

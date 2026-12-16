@@ -129,7 +129,14 @@ export function OrdersScreen() {
     customerFilterQuery.trim(),
     CUSTOMER_SEARCH_DEBOUNCE_MS,
   )
-  const customersQuery = useCustomers(debouncedCustomerFilter, 1, CUSTOMER_FILTER_PAGE_SIZE)
+  const canSeeCustomers = useHasPermission(Permission.CustomersRead)
+  const customersQuery = useCustomers(
+    debouncedCustomerFilter,
+    1,
+    CUSTOMER_FILTER_PAGE_SIZE,
+    undefined,
+    canSeeCustomers,
+  )
   const selectedCustomerQuery = useCustomerCard(customerId !== 'all' ? customerId : undefined)
   const customerOptions = useMemo(() => {
     const items = customersQuery.data?.items ?? []
@@ -508,37 +515,39 @@ export function OrdersScreen() {
             }
           />
 
-          <Select
-            value={customerId}
-            onValueChange={(value) => patchFilters({ customer: value, ...PRESET_FILTER_CLEAR })}
-          >
-            <SelectTrigger
-              aria-label="Фильтр по клиенту"
-              className={activeFilterControlClass(customerId !== 'all', 'w-auto min-w-0')}
-              onClear={
-                customerId !== 'all'
-                  ? () => patchFilters({ customer: null, ...PRESET_FILTER_CLEAR })
-                  : undefined
-              }
-              clearLabel="Сбросить фильтр по клиенту"
+          {canSeeCustomers ? (
+            <Select
+              value={customerId}
+              onValueChange={(value) => patchFilters({ customer: value, ...PRESET_FILTER_CLEAR })}
             >
-              <SelectValue placeholder="Клиент" />
-            </SelectTrigger>
-            <SelectContent
-              searchable
-              searchPlaceholder="Имя, телефон или ИНН"
-              filterLocally={false}
-              onSearchChange={setCustomerFilterQuery}
-              searchEmpty={customerSearchEmpty}
-            >
-              <SelectItem value="all">Все клиенты</SelectItem>
-              {customerOptions.map((customer) => (
-                <SelectItem key={customer.id} value={customer.id}>
-                  {customer.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                aria-label="Фильтр по клиенту"
+                className={activeFilterControlClass(customerId !== 'all', 'w-auto min-w-0')}
+                onClear={
+                  customerId !== 'all'
+                    ? () => patchFilters({ customer: null, ...PRESET_FILTER_CLEAR })
+                    : undefined
+                }
+                clearLabel="Сбросить фильтр по клиенту"
+              >
+                <SelectValue placeholder="Клиент" />
+              </SelectTrigger>
+              <SelectContent
+                searchable
+                searchPlaceholder="Имя, телефон или ИНН"
+                filterLocally={false}
+                onSearchChange={setCustomerFilterQuery}
+                searchEmpty={customerSearchEmpty}
+              >
+                <SelectItem value="all">Все клиенты</SelectItem>
+                {customerOptions.map((customer) => (
+                  <SelectItem key={customer.id} value={customer.id}>
+                    {customer.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
 
           <Select value={groupId} onValueChange={setGroupFilter}>
             <SelectTrigger

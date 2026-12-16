@@ -11,6 +11,7 @@ import {
   removeDeviceCompatiblePart,
   reorderDeviceCompatiblePartGroups,
   reorderDeviceCompatibleParts,
+  setDeviceCompatiblePartGroup,
   upsertDeviceCompatiblePartGroup,
 } from '../services/compatible-parts-service'
 
@@ -116,12 +117,25 @@ export function useReorderDeviceCompatibleParts(referenceItemId: string) {
   })
 }
 
-/** Связь со стороны номенклатуры: выбрать вид прибора. */
+/** Связь со стороны номенклатуры: выбрать вид прибора и группу запасных частей в нём. */
 export function useLinkInventoryItemCompatibleType(itemId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (referenceItemId: string) => addDeviceCompatiblePart(referenceItemId, itemId),
+    mutationFn: ({ referenceItemId, groupId }: { referenceItemId: string; groupId: string }) =>
+      addDeviceCompatiblePart(referenceItemId, itemId, groupId),
+    onSuccess: async () => {
+      await invalidateCompatibleLinks(queryClient)
+    },
+  })
+}
+
+export function useSetInventoryItemCompatibleGroup(itemId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ referenceItemId, groupId }: { referenceItemId: string; groupId: string }) =>
+      setDeviceCompatiblePartGroup(referenceItemId, itemId, groupId),
     onSuccess: async () => {
       await invalidateCompatibleLinks(queryClient)
     },

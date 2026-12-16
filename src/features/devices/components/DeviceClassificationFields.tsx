@@ -99,7 +99,7 @@ export function DeviceClassificationFields({
   // Типы/бренды/модели — часть карточки прибора: достаточно devices:create.
   // settings:update — полный доступ из настроек справочников.
   const canCreate =
-    useHasPermission(Permission.DevicesCreate) || useHasPermission(Permission.SettingsUpdate)
+    useHasPermission(Permission.DevicesCreate) || useHasPermission(Permission.DevicesEditModels)
   const setsQuery = useReferenceSets()
   const groups = useReferenceItemsBySetCode(ReferenceSetCode.DeviceGroups)
   const brands = useReferenceItemsBySetCode(ReferenceSetCode.DeviceBrands)

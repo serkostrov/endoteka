@@ -239,7 +239,7 @@ export function TasksScreen() {
         if (view === 'created' && task.createdBy !== user?.id) return false
       }
       if (!term) return true
-      return [task.title, task.orderNumber, task.customerName, task.assigneeName]
+      return [task.title, task.assigneeName, ...task.orders.flatMap((order) => [order.number, order.customerName])]
         .join(' ')
         .toLocaleLowerCase('ru')
         .includes(term)
@@ -570,10 +570,21 @@ function TaskRow({
               >
                 {task.orderNumber}
               </button>
+              {task.orders.length > 1 ? (
+                <span
+                  className="shrink-0 rounded-md bg-[#E7F0FB] px-1.5 text-[11.5px] font-semibold text-[#174EA6]"
+                  title={`Все заказы: ${task.orders.map((order) => order.number).join(', ')}`}
+                >
+                  +{task.orders.length - 1}
+                </span>
+              ) : null}
               <span aria-hidden="true">·</span>
             </>
           ) : null}
-          <span className="truncate">{task.customerName || (task.orderId ? '' : 'без заказа')}</span>
+          <span className="truncate">
+            {[...new Set(task.orders.map((order) => order.customerName).filter(Boolean))].join(', ') ||
+              (task.orderId ? '' : 'без заказа')}
+          </span>
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-3 self-center">
@@ -731,8 +742,20 @@ function TaskPanel({
           body={body}
         />
 
-        {task.orderId ? (
-          <OrderBlock orderId={task.orderId} fallbackNumber={task.orderNumber} fallbackCustomer={task.customerName} />
+        {task.orders.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
+              {task.orders.length > 1 ? `Заказы · ${task.orders.length}` : 'Заказ'}
+            </span>
+            {task.orders.map((order) => (
+              <OrderBlock
+                key={order.id}
+                orderId={order.id}
+                fallbackNumber={order.number}
+                fallbackCustomer={order.customerName}
+              />
+            ))}
+          </div>
         ) : null}
 
         <div className="flex flex-wrap gap-2 border-t border-[#E9ECEF] pt-4">
@@ -795,31 +818,28 @@ function OrderBlock({
   const data = order.data
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">Заказ</span>
-      <button
-        type="button"
-        onClick={() => openSheet('order', orderId)}
-        className="flex items-center gap-3.5 rounded-xl border border-[#CED4DA] bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(33,37,41,.05)] transition-colors hover:border-[#ADB5BD] hover:bg-[#F8F9FA]"
-      >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-[#343A40]">
-          <FileText className="size-[18px] text-white" aria-hidden="true" />
+    <button
+      type="button"
+      onClick={() => openSheet('order', orderId)}
+      className="flex items-center gap-3.5 rounded-xl border border-[#CED4DA] bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(33,37,41,.05)] transition-colors hover:border-[#ADB5BD] hover:bg-[#F8F9FA]"
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-[#343A40]">
+        <FileText className="size-[18px] text-white" aria-hidden="true" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-base font-bold">{data?.number || fallbackNumber}</span>
+          {data?.statusName ? (
+            <OrderStatusBadge code={data.statusCode} name={data.statusName} className="text-[11px]" />
+          ) : null}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-base font-bold">{data?.number || fallbackNumber}</span>
-            {data?.statusName ? (
-              <OrderStatusBadge code={data.statusCode} name={data.statusName} className="text-[11px]" />
-            ) : null}
-          </span>
-          {data?.deviceLabel ? <span className="truncate text-[13.5px] text-[#343A40]">{data.deviceLabel}</span> : null}
-          <span className="truncate text-[13px] text-muted-foreground">{data?.customerName || fallbackCustomer}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-1 rounded-lg bg-[#E7F0FB] px-2.5 py-1.5 text-[13px] font-semibold text-primary">
-          Открыть
-          <ArrowUpRight className="size-3.5" aria-hidden="true" />
-        </span>
-      </button>
-    </div>
+        {data?.deviceLabel ? <span className="truncate text-[13.5px] text-[#343A40]">{data.deviceLabel}</span> : null}
+        <span className="truncate text-[13px] text-muted-foreground">{data?.customerName || fallbackCustomer}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1 rounded-lg bg-[#E7F0FB] px-2.5 py-1.5 text-[13px] font-semibold text-primary">
+        Открыть
+        <ArrowUpRight className="size-3.5" aria-hidden="true" />
+      </span>
+    </button>
   )
 }

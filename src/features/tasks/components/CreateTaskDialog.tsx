@@ -29,9 +29,9 @@ import { getErrorMessage } from '@/lib/errors'
 import { localDateTimeToIso } from '@/lib/utils/date'
 
 import { TaskAssigneeSelect } from './TaskAssigneeSelect'
-import { TaskOrderPicker } from './TaskOrderPicker'
+import { TaskOrdersPicker } from './TaskOrderPicker'
 import { useCreateTask } from '../hooks/use-tasks'
-import type { TaskContext } from '../services/tasks-service'
+import type { TaskContext, TaskOrderRef } from '../services/tasks-service'
 
 type CreateTaskDialogProps = {
   open: boolean
@@ -53,7 +53,7 @@ export function CreateTaskDialog({
       ? `К сборке заказа ${presetOrderNumber}.`
       : presetOrderNumber
         ? `К заказу ${presetOrderNumber}.`
-        : 'Назначение, срок и связь с заказом.'
+        : 'Назначение, срок и связь с заказами.'
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -94,17 +94,14 @@ function CreateTaskForm({
   const [assigneeId, setAssigneeId] = useState(user?.id ?? TASK_ASSIGNEE_NONE)
   const [dueDate, setDueDate] = useState('')
   const [priority, setPriority] = useState<string>(TaskPriority.Normal)
-  const [order, setOrder] = useState({
-    orderId: presetOrderId ?? null,
-    orderNumber: presetOrderNumber ?? '',
-  })
+  const [orders, setOrders] = useState<TaskOrderRef[]>([])
   const dirty =
     title.trim() !== '' ||
     body.trim() !== '' ||
     dueDate !== '' ||
     assigneeId !== (user?.id ?? TASK_ASSIGNEE_NONE) ||
     priority !== TaskPriority.Normal ||
-    (!presetOrderId && order.orderId !== null)
+    orders.length > 0
   useSheetDirty(dirty, persist)
 
   async function persist() {
@@ -118,7 +115,7 @@ function CreateTaskForm({
       assigneeId: assigneeId === TASK_ASSIGNEE_NONE ? null : assigneeId,
       dueDate: localDateTimeToIso(dueDate),
       priority: isTaskPriority(priority) ? priority : TaskPriority.Normal,
-      orderId: presetOrderId ?? order.orderId,
+      orderIds: presetOrderId ? [presetOrderId] : orders.map((order) => order.id),
       context: presetContext,
     })
     toast.success('Задача создана')
@@ -189,8 +186,8 @@ function CreateTaskForm({
         </p>
       ) : canPickOrder ? (
         <div className="space-y-2">
-          <Label>Заказ</Label>
-          <TaskOrderPicker orderId={order.orderId} orderNumber={order.orderNumber} onChange={setOrder} />
+          <Label>Заказы{orders.length > 1 ? ` · ${orders.length}` : ''}</Label>
+          <TaskOrdersPicker orders={orders} onChange={setOrders} />
         </div>
       ) : null}
       <SheetFooter className="px-0">

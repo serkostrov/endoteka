@@ -149,15 +149,15 @@ const router = createBrowserRouter([
             ],
           },
           {
-            element: <RequirePermission permission={Permission.InventoryReceive} />,
+            element: <RequirePermission permission={[Permission.InventoryReceive, Permission.FinanceRead]} />,
             children: [{ path: routes.inventoryReceipts, element: <InventoryReceiptsPage /> }],
           },
           {
-            element: <RequirePermission permission={Permission.InventoryWriteOff} />,
+            element: <RequirePermission permission={[Permission.InventoryWriteOff, Permission.FinanceRead]} />,
             children: [{ path: routes.inventoryWriteOffs, element: <InventoryWriteOffsPage /> }],
           },
           {
-            element: <RequirePermission permission={Permission.InventoryCount} />,
+            element: <RequirePermission permission={[Permission.InventoryCount, Permission.FinanceRead]} />,
             children: [
               { path: routes.inventoryCounts, element: <InventoryCountsPage /> },
               { path: routes.inventoryCount, element: <DetailSheetRedirect listPath={routes.inventoryCounts} param="count" /> },

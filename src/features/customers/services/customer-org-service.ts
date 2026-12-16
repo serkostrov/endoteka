@@ -1,4 +1,4 @@
-import { toAppError } from '@/lib/errors'
+import { AppError, toAppError } from '@/lib/errors'
 import { getSupabase } from '@/lib/supabase/client'
 import type { Json } from '@/types/database'
 
@@ -25,6 +25,8 @@ export type CustomerOrgDetails = {
   bankBik: string
   bankAccount: string
   bankCorrAccount: string
+  /** Телефоны физлица (у организации пусто). */
+  phones: ContactPhone[]
   logoUrl: string | null
   logoPath: string | null
 }
@@ -37,9 +39,24 @@ export type CustomerContact = {
   position: string
   email: string
   phones: ContactPhone[]
+  comment: string
   photoPath: string | null
   photoUrl: string | null
 }
+
+/** Связь «человек — компания»; other* — вторая сторона относительно открытой карточки. */
+export type CustomerLink = {
+  personId: string
+  orgId: string
+  role: string
+  otherId: string
+  otherName: string
+  otherPhone: string
+  otherCity: string
+  otherImageUrl: string | null
+}
+
+export type CustomerLinkInput = Pick<CustomerLink, 'personId' | 'orgId' | 'role'>
 
 export type CustomerContactInput = Omit<CustomerContact, 'id' | 'photoUrl'>
 
@@ -58,6 +75,7 @@ export const emptyOrgDetails: CustomerOrgDetails = {
   bankBik: '',
   bankAccount: '',
   bankCorrAccount: '',
+  phones: [],
   logoUrl: null,
   logoPath: null,
 }
@@ -85,7 +103,7 @@ function mapPhones(value: unknown): ContactPhone[] {
 
 export async function getCustomerOrg(
   customerId: string,
-): Promise<{ details: CustomerOrgDetails; contacts: CustomerContact[] }> {
+): Promise<{ details: CustomerOrgDetails; contacts: CustomerContact[]; links: CustomerLink[] }> {
   const { data, error } = await getSupabase().rpc('get_customer_org', { p_customer_id: customerId })
   if (error) {
     throw toAppError(error, 'Не удалось загрузить реквизиты организации.')
@@ -109,6 +127,7 @@ export async function getCustomerOrg(
         bankBik: str(d.bank_bik),
         bankAccount: str(d.bank_account),
         bankCorrAccount: str(d.bank_corr_account),
+        phones: mapPhones(d.phones),
         logoPath,
         logoUrl: mediaUrl(logoPath),
       }
@@ -124,11 +143,92 @@ export async function getCustomerOrg(
       position: str(c.position),
       email: str(c.email),
       phones: mapPhones(c.phones),
+      comment: str(c.comment),
       photoPath,
       photoUrl: mediaUrl(photoPath),
     }
   })
-  return { details, contacts }
+  const links = (Array.isArray(root.links) ? root.links : []).map((item) => {
+    const l = (item ?? {}) as Record<string, unknown>
+    return {
+      personId: str(l.person_id),
+      orgId: str(l.org_id),
+      role: str(l.role),
+      otherId: str(l.other_id),
+      otherName: str(l.other_name),
+      otherPhone: str(l.other_phone),
+      otherCity: str(l.other_city),
+      otherImageUrl: mediaUrl(str(l.other_image) || null),
+    }
+  })
+  return { details, contacts, links }
+}
+
+/** Блок «Данные и адреса» физлица. */
+export type PersonCardDraft = {
+  name: string
+  phones: ContactPhone[]
+  email: string
+  contactName: string
+  city: string
+  actualAddress: string
+  postalAddress: string
+  postalSameAsActual: boolean
+  inn: string
+  ogrn: string
+  bankName: string
+  bankBik: string
+  bankAccount: string
+  bankCorrAccount: string
+  notes: string
+}
+
+export async function saveCustomerPersonCard(customerId: string, draft: PersonCardDraft): Promise<void> {
+  const payload: Json = {
+    name: draft.name,
+    phones: draft.phones.map((phone) => ({ type: phone.type, number: phone.number, ext: phone.ext })),
+    email: draft.email,
+    contact_name: draft.contactName,
+    city: draft.city,
+    actual_address: draft.actualAddress,
+    postal_address: draft.postalAddress,
+    postal_same_as_actual: draft.postalSameAsActual,
+    inn: draft.inn,
+    ogrn: draft.ogrn,
+    bank_name: draft.bankName,
+    bank_bik: draft.bankBik,
+    bank_account: draft.bankAccount,
+    bank_corr_account: draft.bankCorrAccount,
+    notes: draft.notes,
+  }
+  const { error } = await getSupabase().rpc('save_customer_person_card', {
+    p_customer_id: customerId,
+    p_data: payload,
+  })
+  if (error) {
+    throw toAppError(error, 'Не удалось сохранить данные.')
+  }
+}
+
+export async function saveCustomerLink(link: CustomerLinkInput): Promise<void> {
+  const { error } = await getSupabase().rpc('save_customer_link', {
+    p_person_id: link.personId,
+    p_org_id: link.orgId,
+    p_role: link.role,
+  })
+  if (error) {
+    throw toAppError(error, 'Не удалось сохранить связь.')
+  }
+}
+
+export async function deleteCustomerLink(link: CustomerLinkInput): Promise<void> {
+  const { error } = await getSupabase().rpc('delete_customer_link', {
+    p_person_id: link.personId,
+    p_org_id: link.orgId,
+  })
+  if (error) {
+    throw toAppError(error, 'Не удалось убрать связь.')
+  }
 }
 
 /** Весь блок «Реквизиты и адреса»: поля из карточки клиента + реквизиты организации. */
@@ -139,6 +239,7 @@ export type OrgCardDraft = CustomerOrgDetails & {
   ogrn: string
   phone: string
   email: string
+  city: string
   notes: string
 }
 
@@ -150,6 +251,7 @@ export async function saveCustomerOrgCard(customerId: string, draft: OrgCardDraf
     ogrn: draft.ogrn,
     phone: draft.phone,
     email: draft.email,
+    city: draft.city,
     notes: draft.notes,
     full_name: draft.fullName,
     okved: draft.okved,
@@ -206,10 +308,10 @@ export async function saveCustomerOrgDetails(customerId: string, details: Custom
 export async function uploadCustomerImage(customerId: string, file: File): Promise<string> {
   const type = file.type === 'image/jpg' ? 'image/jpeg' : file.type
   if (!MEDIA_MIME.includes(type)) {
-    throw toAppError(new Error('bad type'), 'Подойдёт картинка JPG, PNG или WebP.')
+    throw new AppError('VALIDATION', 'Подойдёт картинка JPG, PNG или WebP.')
   }
   if (file.size > MEDIA_MAX_BYTES) {
-    throw toAppError(new Error('too big'), 'Картинка больше 5 МБ.')
+    throw new AppError('VALIDATION', 'Картинка больше 5 МБ.')
   }
   const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'
   const path = `${customerId}/${crypto.randomUUID()}.${ext}`
@@ -252,6 +354,7 @@ export async function saveCustomerContact(
     position: input.position,
     email: input.email,
     phones: input.phones.map((phone) => ({ type: phone.type, number: phone.number, ext: phone.ext })),
+    comment: input.comment,
     photo_path: input.photoPath,
   }
   const { error } = await getSupabase().rpc('save_customer_contact', {

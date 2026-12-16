@@ -32,6 +32,8 @@ export function ReceiptDeleteControl({
   variant = 'icon',
 }: ReceiptDeleteControlProps) {
   const canReceive = useHasPermission(Permission.InventoryReceive)
+  // Скрыть документ без отмены может только тот, кому можно удалять со склада.
+  const canHide = useHasPermission(Permission.InventoryDelete)
   const remove = useDeleteInventoryReceipt()
   const [open, setOpen] = useState(false)
   const [pendingMode, setPendingMode] = useState<InventoryReceiptDeleteMode | null>(null)
@@ -108,15 +110,23 @@ export function ReceiptDeleteControl({
         <ConfirmDialog
           open={open}
           title="Отменить приход?"
-          description={`${supplierLabel}: «Отменить приход» убирает товар со склада (если он ещё не израсходован). «Скрыть запись» только убирает документ из списка, остаток не меняется.`}
+          description={
+            canHide
+              ? `${supplierLabel}: «Отменить приход» убирает товар со склада (если он ещё не израсходован). «Скрыть запись» только убирает документ из списка, остаток не меняется.`
+              : `${supplierLabel}: товар уйдёт со склада, если он ещё не израсходован. Отменить приход может тот, кто его оформил, в течение суток.`
+          }
           cancelLabel="Закрыть"
           confirmLabel="Отменить приход"
-          extraAction={{
-            label: 'Скрыть запись',
-            variant: 'outline',
-            isPending: pendingMode === 'hide',
-            onClick: () => void runDelete('hide'),
-          }}
+          extraAction={
+            canHide
+              ? {
+                label: 'Скрыть запись',
+                variant: 'outline',
+                isPending: pendingMode === 'hide',
+                onClick: () => void runDelete('hide'),
+                }
+              : undefined
+          }
           isPending={pendingMode === 'reverse'}
           onOpenChange={setOpen}
           onConfirm={() => void runDelete('reverse')}

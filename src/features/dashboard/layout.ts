@@ -23,12 +23,12 @@ export function getDashboardFocus(user: AuthUser | null): DashboardFocus {
     return DashboardFocus.Manager
   }
 
-  if (hasRole(user, Role.Director)) {
+  if (hasPermission(user, Permission.FinanceRead)) {
     return DashboardFocus.Management
   }
 
   const isLead = hasRole(user, Role.Manager) || hasRole(user, Role.ChiefEngineer)
-  const isEngineer = hasRole(user, Role.DiagnosticEngineer)
+  const isEngineer = hasRole(user, Role.DiagnosticEngineer) || hasRole(user, Role.ExternalEngineer)
   const isWarehouse = hasRole(user, Role.Storekeeper)
 
   if (isWarehouse && !isLead && !isEngineer) {

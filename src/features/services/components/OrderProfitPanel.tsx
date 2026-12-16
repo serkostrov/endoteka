@@ -2,10 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { TrendingUp } from 'lucide-react'
 
 import { TableCell, TableRow } from '@/components/ui/table'
-import { useCurrentUser } from '@/features/auth'
-import { hasRole } from '@/features/auth/permissions'
+import { useHasPermission } from '@/features/auth'
 import { formatMoney } from '@/lib/constants/inventory'
-import { Role } from '@/lib/constants/permissions'
+import { Permission } from '@/lib/constants/permissions'
 import { toAppError } from '@/lib/errors'
 import { getSupabase } from '@/lib/supabase/client'
 
@@ -19,20 +18,19 @@ async function getOrderPurchaseCost(orderId: string): Promise<number> {
 
 /**
  * Расчётная прибыль заказа: сумма заказа − закупка запчастей по партиям склада.
- * Только для руководителя; остальным — null (строка не показывается).
+ * По праву «Деньги и прибыль»; остальным — null (строка не показывается).
  */
 function useOrderProfit(orderId: string, total: number) {
-  const user = useCurrentUser()
-  const isDirector = hasRole(user, Role.Director)
+  const canSeeProfit = useHasPermission(Permission.FinanceRead)
   const query = useQuery({
     queryKey: ['orders', 'profit', orderId],
     queryFn: () => getOrderPurchaseCost(orderId),
-    enabled: isDirector,
+    enabled: canSeeProfit,
     refetchOnWindowFocus: true,
     // Закупка меняется после сохранения состава работ — подтягиваем сами.
     refetchInterval: 15_000,
   })
-  if (!isDirector || query.data === undefined) {
+  if (!canSeeProfit || query.data === undefined) {
     return null
   }
   const profit = total - query.data

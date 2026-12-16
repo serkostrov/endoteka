@@ -24,6 +24,7 @@ import {
   type InventoryItem,
 } from '@/features/inventory/services/inventory-service'
 import { useHasPermission } from '@/features/auth'
+import { useOrderRights } from '@/features/orders/hooks/use-order-rights'
 import { useOrder, useUpdateOrder } from '@/features/orders/hooks/use-orders'
 import { useActiveEmployees } from '@/features/users/hooks/use-users'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
@@ -63,10 +64,11 @@ const FOLDER_PRODUCTS = 'products'
 
 export function OrderWorkCompositionSearch({ orderId }: { orderId: string }) {
   const inputId = useId()
-  const canWriteOff = useHasPermission(Permission.InventoryWriteOff)
-  const canCreateItem = useHasPermission(Permission.InventoryReceive)
-  const canUpdateOrder = useHasPermission(Permission.OrdersUpdate)
   const orderQuery = useOrder(orderId)
+  const rights = useOrderRights(orderQuery.data)
+  const canWriteOff = useHasPermission(Permission.InventoryWriteOff) && rights.canEditWork
+  const canCreateItem = useHasPermission(Permission.InventoryReceive) && rights.canEditWork
+  const canUpdateOrder = rights.canEditWork
   const updateOrder = useUpdateOrder(orderId)
   const employees = useActiveEmployees()
   const workDraft = useOrderWorkCompositionDraft()
@@ -280,7 +282,7 @@ export function OrderWorkCompositionSearch({ orderId }: { orderId: string }) {
   }
 
   function setMaster(next: string) {
-    if (!canUpdateOrder) {
+    if (!rights.canAssign) {
       return
     }
     updateOrder.mutate(
@@ -511,7 +513,7 @@ export function OrderWorkCompositionSearch({ orderId }: { orderId: string }) {
           <Select
             value={masterId || MASTER_NONE}
             onValueChange={setMaster}
-            disabled={!canUpdateOrder || updateOrder.isPending || orderQuery.isLoading}
+            disabled={!rights.canAssign || updateOrder.isPending || orderQuery.isLoading}
           >
             <SelectTrigger className="h-9 w-full">
               <SelectValue placeholder="Не назначен">

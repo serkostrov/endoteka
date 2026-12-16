@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 
 import { OrderStatusBadge } from './OrderBadges'
 import { useChangeOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
+import { useOrderRights } from '../hooks/use-order-rights'
 import { groupStatusCatalog, statusCatalogBadgeStyle, type OrderStatusCatalogItem } from '../lib/status-catalog'
 
 type OrderStatusMenuProps = {
@@ -68,6 +69,18 @@ export function OrderStatusMenu({ orderId, statusCode, statusName, compact = fal
     }
 
     await applyStatus(target, isIssue ? { start: warrantyStart, end: warrantyEnd } : null)
+  }
+
+  const current = (catalogQuery.data ?? []).find((item) => item.code === statusCode)
+  const { canChangeStatus } = useOrderRights(current)
+  if (!canChangeStatus) {
+    return (
+      <OrderStatusBadge
+        code={statusCode}
+        name={statusName}
+        className={compact ? 'max-w-full min-w-0 justify-start text-left truncate' : undefined}
+      />
+    )
   }
 
   return (

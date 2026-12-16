@@ -29,6 +29,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { usePageSize } from '@/hooks/use-page-size'
 
 import { InventoryBulkActions } from './InventoryBulkActions'
+import { InventoryCountsScreen } from './InventoryCountsScreen'
 import { InventoryItemCoverThumb } from './InventoryItemCoverThumb'
 import { InventoryItemSheet } from './InventoryItemScreen'
 import { PurchaseListTab } from './PurchaseListTab'
@@ -45,7 +46,7 @@ import {
 } from '../lib/stock-export'
 import type { InventoryItem } from '../services/inventory-service'
 
-type StockTab = 'stock' | 'purchase'
+type StockTab = 'stock' | 'purchase' | 'counts'
 
 export function InventoryStockScreen() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -60,7 +61,12 @@ export function InventoryStockScreen() {
       : 'in_stock'
   const categoryId = searchParams.get('category') || null
   const itemId = searchParams.get('item')
-  const tab: StockTab = searchParams.get('tab') === 'purchase' ? 'purchase' : 'stock'
+  const canDoCount = useHasPermission(Permission.InventoryCount)
+  const canSeeAll = useHasPermission(Permission.FinanceRead)
+  const canCount = canDoCount || canSeeAll
+  const tabParam = searchParams.get('tab')
+  const tab: StockTab =
+    tabParam === 'purchase' ? 'purchase' : tabParam === 'counts' && canCount ? 'counts' : 'stock'
   const purchaseList = usePurchaseList()
   const purchaseCount = purchaseList.data?.length ?? 0
   const filterKey = `${stockFilter}|${categoryId ?? ''}`
@@ -109,10 +115,10 @@ export function InventoryStockScreen() {
 
   function setTab(next: StockTab) {
     const params = new URLSearchParams(searchParams)
-    if (next === 'purchase') {
-      params.set('tab', 'purchase')
-    } else {
+    if (next === 'stock') {
       params.delete('tab')
+    } else {
+      params.set('tab', next)
     }
     setSearchParams(params, { replace: true })
   }
@@ -165,7 +171,7 @@ export function InventoryStockScreen() {
     <div className="space-y-4">
       <PageHeader
         title="Склад"
-        description="Текущие остатки запчастей и расходников на складе."
+        description="Остатки запчастей и расходников, закупка и инвентаризация."
         actions={
           canRead && tab === 'stock' ? (
             <Button
@@ -189,11 +195,14 @@ export function InventoryStockScreen() {
         items={[
           { id: 'stock', label: 'Остатки' },
           { id: 'purchase', label: 'Список на закупку', count: purchaseCount },
+          ...(canCount ? [{ id: 'counts' as const, label: 'Инвентаризация' }] : []),
         ]}
       />
 
       {tab === 'purchase' ? (
         <PurchaseListTab onOpenItem={openItem} />
+      ) : tab === 'counts' ? (
+        <InventoryCountsScreen />
       ) : (
         <>
           <FilterBar className="max-sm:flex-col max-sm:items-stretch max-sm:overflow-visible">

@@ -3,6 +3,7 @@ import { Printer } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { IconActionButton } from '@/components/shared/IconActionButton'
+import { Button } from '@/components/ui/button'
 import { useHasPermission } from '@/features/auth'
 import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
@@ -14,9 +15,12 @@ import { printItemLabels, toPrintableItemLabel, type PrintableItemLabel } from '
 type ItemLabelPrintButtonProps = {
   /** Запасной снимок, если форма ещё не зарегистрировала превью (например, только чтение). */
   fallback?: PrintableItemLabel
+  /** Обычная кнопка с подписью вместо значка. */
+  text?: string
+  className?: string
 }
 
-export function ItemLabelPrintButton({ fallback }: ItemLabelPrintButtonProps) {
+export function ItemLabelPrintButton({ fallback, text, className }: ItemLabelPrintButtonProps) {
   const labelPrint = useItemLabelPrint()
   const canReceive = useHasPermission(Permission.InventoryReceive)
   const canReadDocs = useHasPermission(Permission.DocumentsRead)
@@ -48,6 +52,22 @@ export function ItemLabelPrintButton({ fallback }: ItemLabelPrintButtonProps) {
     } finally {
       setPending(false)
     }
+  }
+
+  if (text) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className={className}
+        disabled={pending}
+        onClick={() => void handlePrint()}
+      >
+        <Printer className="size-4" aria-hidden="true" />
+        {pending ? 'Подготовка…' : text}
+      </Button>
+    )
   }
 
   return (

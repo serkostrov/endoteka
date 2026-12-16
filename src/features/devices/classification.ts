@@ -43,3 +43,14 @@ export function classificationLabel(device: {
 }) {
   return deviceTitle(device)
 }
+
+/**
+ * Гибкий эндоскоп — по названию группы, без списка групп в коде (16.12.2026).
+ * Нужно слово на «…скоп» и один из признаков: видео, фибро, гибкий, бронхо, гастро, колоно.
+ * Подходят «Видеогастроскоп», «Дуоденофиброскоп», «Ультразвуковой бронхоскоп»;
+ * не подходят «Видеопроцессор», «Видеоголовка», «Датчик УЗИ».
+ */
+export function isFlexibleEndoscopeGroup(groupName: string) {
+  const name = groupName.toLowerCase()
+  return name.includes('скоп') && /видео|фибр|гибк|бронхо|гастро|колоно/.test(name)
+}

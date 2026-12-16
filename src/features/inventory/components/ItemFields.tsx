@@ -67,7 +67,7 @@ export function ItemFields({
   const categories = useReferenceItemsBySetCode(ReferenceSetCode.InventoryCategories)
   const units = useReferenceItemsBySetCode(ReferenceSetCode.UnitsOfMeasure)
   const setsQuery = useReferenceSets()
-  const canCreate = useHasPermission(Permission.SettingsUpdate)
+  const canCreate = useHasPermission(Permission.InventoryUpdate)
   const [createKind, setCreateKind] = useState<CreateKind | null>(null)
 
   const categoryOptions = (categories.data ?? []).filter((item) => item.isActive)

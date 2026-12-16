@@ -35,7 +35,9 @@ import { useDynamicFieldValues, useDynamicFields } from '@/features/dynamic-fiel
 import { emptyFieldValue } from '@/features/dynamic-fields/schemas'
 import type { DynamicFieldValueData } from '@/features/dynamic-fields/services/fields-service'
 import { DeviceCompatiblePartsPanel } from '@/features/devices/components/DeviceCompatiblePartsPanel'
+import { EndoscopeModelCard, type ModelDataDraft } from '@/features/devices/components/EndoscopeModelCard'
 import { ReferenceItemPhotos } from '@/features/devices/components/ReferenceItemPhotos'
+import { isFlexibleEndoscopeGroup } from '@/features/devices/classification'
 import { useDeviceCompatibleParts } from '@/features/devices/hooks/use-compatible-parts'
 import { ReferenceItemDialog } from '@/features/references/components/ReferenceItemDialog'
 import {
@@ -83,7 +85,7 @@ const COLUMNS: {
 ]
 
 export function DeviceTypesBrowser() {
-  const canUpdate = useHasPermission(Permission.SettingsUpdate)
+  const canUpdate = useHasPermission(Permission.DevicesEditModels)
   const setsQuery = useReferenceSets()
   const groupsQuery = useReferenceItemsBySetCode(ReferenceSetCode.DeviceGroups)
   const brandsQuery = useReferenceItemsBySetCode(ReferenceSetCode.DeviceBrands)
@@ -501,6 +503,8 @@ function MillerColumnRow({
 }) {
   const highlighted = selected || previewed
 
+  const canDelete = useHasPermission(Permission.SettingsUpdate)
+
   return (
     <li>
       <div
@@ -539,14 +543,16 @@ function MillerColumnRow({
             <IconActionButton label="Изменить" size="icon-sm" onClick={() => onEdit(item)}>
               <Pencil />
             </IconActionButton>
-            <IconActionButton
-              label="Удалить"
-              size="icon-sm"
-              className="text-destructive hover:text-destructive"
-              onClick={() => onDelete(item)}
-            >
-              <Trash2 />
-            </IconActionButton>
+            {canDelete ? (
+              <IconActionButton
+                label="Удалить"
+                size="icon-sm"
+                className="text-destructive hover:text-destructive"
+                onClick={() => onDelete(item)}
+              >
+                <Trash2 />
+              </IconActionButton>
+            ) : null}
           </div>
         ) : null}
         {showCascadeHint ? (
@@ -786,6 +792,8 @@ function TypeDetailSheetContent({
   onDelete: () => void
 }) {
   const save = useUpsertReferenceItem(set.id)
+  // Удалять виды приборов может только тот, у кого «Настройки: изменение».
+  const canDelete = useHasPermission(Permission.SettingsUpdate)
   const [tab, setTab] = useState<'card' | 'compatible'>('card')
   const [name, setName] = useState(item.name)
   const [description, setDescription] = useState(item.description)
@@ -806,6 +814,10 @@ function TypeDetailSheetContent({
     brands,
     models,
   )
+  // Новая карточка — только у моделей гибких эндоскопов; у остальных видов прежняя.
+  const groupName = path.find((step) => step.label === 'Группа')?.value ?? ''
+  const endoscopeCard =
+    (column === 'model' || column === 'modification') && isFlexibleEndoscopeGroup(groupName)
   const requiresParent = Boolean(parentLabel)
   const pathTitle = path.map((step) => step.value).join(' · ')
   const tabItems = useMemo(
@@ -816,16 +828,16 @@ function TypeDetailSheetContent({
     [compatibleCount],
   )
 
-  async function persist(next: { name: string; description: string; parentId: string }) {
+  async function persist(next: ModelDataDraft): Promise<boolean> {
     const trimmedName = next.name.trim()
     if (!trimmedName) {
       toast.error('Укажите название')
       setName(item.name)
-      return
+      return false
     }
     if (requiresParent && !next.parentId) {
       toast.error(`Выберите ${parentLabel}`)
-      return
+      return false
     }
     const effectiveParentId = requiresParent ? next.parentId || null : null
     const nameTaken = siblingItems.some(
@@ -836,7 +848,7 @@ function TypeDetailSheetContent({
     )
     if (nameTaken) {
       toast.error('Запись с таким названием уже есть на этом уровне.')
-      return
+      return false
     }
 
     try {
@@ -858,12 +870,60 @@ function TypeDetailSheetContent({
         parentCode: parent?.code ?? item.parentCode,
       })
       toast.success('Сохранено')
+      return true
     } catch (error) {
       toast.error(getErrorMessage(error))
       setName(item.name)
       setDescription(item.description)
       setParentId(item.parentId ?? '')
+      return false
     }
+  }
+
+  async function saveModelData(next: ModelDataDraft) {
+    const ok = await persist(next)
+    if (ok) {
+      setName(next.name.trim())
+      setDescription(next.description.trim())
+      setParentId(next.parentId)
+    }
+    return ok
+  }
+
+  if (endoscopeCard) {
+    return (
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[min(96vw,76rem)]"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        actions={canDelete ? <SheetEntityToolbar onDelete={onDelete} /> : null}
+      >
+        <SheetHeader className="sr-only">
+          <SheetTitle>{pathTitle}</SheetTitle>
+          <SheetDescription>Карточка модели прибора: {pathTitle}.</SheetDescription>
+        </SheetHeader>
+        <div className="flex flex-1 flex-col gap-4 p-5 pr-14">
+          <div>
+            <h2 className="text-[22px] leading-snug font-semibold tracking-tight">{item.name}</h2>
+            <p className="text-[13.5px] text-[#495057]">
+              {path
+                .slice(0, -1)
+                .map((step) => step.value)
+                .join(' · ')}
+            </p>
+          </div>
+          <EndoscopeModelCard
+            item={item}
+            path={path}
+            parentLabel={parentLabel}
+            parentOptions={parentOptions}
+            canUpdate={canUpdate}
+            saving={save.isPending}
+            onSave={saveModelData}
+          />
+        </div>
+      </SheetContent>
+    )
   }
 
   return (
@@ -871,7 +931,7 @@ function TypeDetailSheetContent({
       side="right"
       className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[min(96vw,40rem)]"
       onOpenAutoFocus={(event) => event.preventDefault()}
-      actions={canUpdate ? <SheetEntityToolbar onDelete={onDelete} /> : null}
+      actions={canDelete ? <SheetEntityToolbar onDelete={onDelete} /> : null}
     >
       <SheetHeader className="sr-only">
         <SheetTitle>{pathTitle}</SheetTitle>
@@ -912,7 +972,7 @@ function TypeDetailSheetContent({
                   />
                 </div>
                 {requiresParent && parentLabel ? (
-                  <div className="space-y-2">
+                  <div className="space-y-2 sm:col-span-2">
                     <Label>{parentLabel}</Label>
                     {canUpdate ? (
                       <Select
@@ -944,10 +1004,6 @@ function TypeDetailSheetContent({
                     )}
                   </div>
                 ) : null}
-                <div className="space-y-2">
-                  <Label htmlFor={`type-code-${item.id}`}>Код</Label>
-                  <Input id={`type-code-${item.id}`} value={item.code} readOnly disabled />
-                </div>
                 <div className="space-y-2 sm:col-span-2">
                   <Label htmlFor={`type-desc-${item.id}`}>Описание</Label>
                   <Textarea

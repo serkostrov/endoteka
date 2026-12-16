@@ -38,6 +38,7 @@ import { OrderOverviewTab } from './OrderOverviewTab'
 import { OrderPrintMenu } from './OrderPrintMenu'
 import { OrderStatusMenu } from './OrderStatusActions'
 import { useDeleteOrder, useOrder } from '../hooks/use-orders'
+import { useOrderRights } from '../hooks/use-order-rights'
 import {
   OrderCardSaveProvider,
   useOrderCardSave,
@@ -300,6 +301,7 @@ function OrderDetailCard({
 }
 
 function OrderCardFooter() {
+  const { seePrices } = useOrderRights()
   const cardSave = useOrderCardSave()
   const workDraft = useOrderWorkCompositionDraftOptional()
   const total = workDraft?.total ?? 0
@@ -322,10 +324,12 @@ function OrderCardFooter() {
           </Button>
         ) : null}
       </div>
-      <p className="shrink-0 text-sm">
-        <span className="text-muted-foreground">Итого </span>
-        <span className="font-semibold">{formatMoney(total)} ₽</span>
-      </p>
+      {seePrices ? (
+        <p className="shrink-0 text-sm">
+          <span className="text-muted-foreground">Итого </span>
+          <span className="font-semibold">{formatMoney(total)} ₽</span>
+        </p>
+      ) : null}
     </footer>
   )
 }

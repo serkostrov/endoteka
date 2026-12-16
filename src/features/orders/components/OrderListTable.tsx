@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils'
 import { OrderDeadlineHint } from './OrderBadges'
 import { OrderStatusMenu } from './OrderStatusActions'
 import type { OrderListItem, OrderSortColumn } from '../services/orders-service'
+import { useOrderRights } from '../hooks/use-order-rights'
 
 const cellClass = 'min-w-0 px-3 py-2.5 align-middle whitespace-normal border-b border-border/70'
 
@@ -91,6 +92,11 @@ export function OrderListTable({
   onSort,
   onOpenOrder,
 }: OrderListTableProps) {
+  const rights = useOrderRights()
+  const columns = COLUMNS.filter(
+    (column) =>
+      (column.id !== 'client' || rights.seeCustomer) && (column.id !== 'total' || rights.seePrices),
+  )
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const [searchParams] = useSearchParams()
   const openedOrderId = searchParams.get('order')
@@ -181,7 +187,7 @@ export function OrderListTable({
           <TableCaption className="sr-only">Список заказов</TableCaption>
           <colgroup>
             {selectable ? <col className="w-10" /> : null}
-            {COLUMNS.map((column) => (
+            {columns.map((column) => (
               <col key={column.id} className={column.className} />
             ))}
           </colgroup>
@@ -196,7 +202,7 @@ export function OrderListTable({
                   />
                 </TableHead>
               ) : null}
-              {COLUMNS.map((column, index) => (
+              {columns.map((column, index) => (
                 <SortableHead
                   key={column.id}
                   column={column.id}
@@ -204,7 +210,7 @@ export function OrderListTable({
                   className={column.className}
                   buttonClassName={cn(
                     !selectable && index === 0 && 'pl-4',
-                    index === COLUMNS.length - 1 && 'pr-4',
+                    index === columns.length - 1 && 'pr-4',
                   )}
                   sort={sort}
                   direction={direction}
@@ -287,15 +293,20 @@ export function OrderListTable({
                       secondary={deviceSerialLine(order.serialNumber) || undefined}
                     />
                   </TableCell>
-                  <TableCell data-hl={highlighted || undefined} className={cell('middle', 'overflow-hidden')}>
-                    <span
-                      className="block truncate font-medium text-primary"
-                      title={order.customerName}
-                    >
-                      {order.customerName}
-                    </span>
-                  </TableCell>
-                  <TableCell data-hl={highlighted || undefined} className={cell('middle', 'overflow-hidden')}>
+                  {rights.seeCustomer ? (
+                    <TableCell data-hl={highlighted || undefined} className={cell('middle', 'overflow-hidden')}>
+                      <span
+                        className="block truncate font-medium text-primary"
+                        title={order.customerName}
+                      >
+                        {order.customerName}
+                      </span>
+                    </TableCell>
+                  ) : null}
+                  <TableCell
+                    data-hl={highlighted || undefined}
+                    className={cell(rights.seePrices ? 'middle' : 'last', 'overflow-hidden')}
+                  >
                     {order.responsibleName ? (
                       <span className="block truncate" title={order.responsibleName}>
                         {order.responsibleName}
@@ -304,14 +315,16 @@ export function OrderListTable({
                       <span className="block truncate text-[#B45309]">Не назначен</span>
                     )}
                   </TableCell>
-                  <TableCell
-                    data-hl={highlighted || undefined}
-                    className={cell('last', 'pr-4 text-right whitespace-nowrap tabular-nums')}
-                  >
-                    <span className={cn(order.totalAmount === 0 ? 'text-[#6C757D]' : 'font-medium')}>
-                      {formatMoney(order.totalAmount)} ₽
-                    </span>
-                  </TableCell>
+                  {rights.seePrices ? (
+                    <TableCell
+                      data-hl={highlighted || undefined}
+                      className={cell('last', 'pr-4 text-right whitespace-nowrap tabular-nums')}
+                    >
+                      <span className={cn(order.totalAmount === 0 ? 'text-[#6C757D]' : 'font-medium')}>
+                        {formatMoney(order.totalAmount)} ₽
+                      </span>
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               )
             })}
@@ -432,6 +445,7 @@ function OrderListCard({
   onToggle: (checked: boolean) => void
   onOpen: () => void
 }) {
+  const rights = useOrderRights()
   const serial = deviceSerialLine(order.serialNumber)
 
   return (
@@ -474,9 +488,9 @@ function OrderListCard({
               {formatDateTime(order.createdAt)}
             </p>
           </div>
-          <p className="shrink-0 text-sm font-medium tabular-nums">
-            {formatMoney(order.totalAmount)} ₽
-          </p>
+          {rights.seePrices ? (
+            <p className="shrink-0 text-sm font-medium tabular-nums">{formatMoney(order.totalAmount)} ₽</p>
+          ) : null}
         </div>
 
         <div className="flex min-w-0 items-center gap-1.5">
@@ -497,9 +511,11 @@ function OrderListCard({
         </div>
 
         <div className="min-w-0 space-y-0.5 text-xs">
-          <p className="truncate font-medium text-primary" title={order.customerName}>
-            {order.customerName || '—'}
-          </p>
+          {rights.seeCustomer ? (
+            <p className="truncate font-medium text-primary" title={order.customerName}>
+              {order.customerName || '—'}
+            </p>
+          ) : null}
           <p className="truncate text-muted-foreground" title={order.deviceLabel || undefined}>
             {order.deviceLabel || '—'}
             {serial ? ` · ${serial}` : ''}

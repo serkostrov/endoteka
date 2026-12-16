@@ -32,6 +32,8 @@ export type CompatiblePart = {
 export type CompatibleDeviceType = {
   id: string
   linkId: string
+  /** Группа запасных частей, в которой деталь стоит у этого прибора. */
+  groupId: string | null
   code: string
   name: string
   setCode: string
@@ -164,13 +166,16 @@ export async function listDeviceCompatibleParts(referenceItemId: string): Promis
 }
 
 export async function listInventoryItemCompatibleTypes(itemId: string): Promise<CompatibleDeviceType[]> {
-  const { data, error } = await getSupabase().rpc('list_inventory_item_compatible_types', {
-    target_item_id: itemId,
-  })
+  const [typesResult, groupsResult] = await Promise.all([
+    getSupabase().rpc('list_inventory_item_compatible_types', { target_item_id: itemId }),
+    getSupabase().rpc('list_item_compatible_groups', { target_item_id: itemId }),
+  ])
+  const { data, error } = typesResult
 
-  if (error) {
-    throw toAppError(error, 'Не удалось загрузить подходящие приборы.')
+  if (error || groupsResult.error) {
+    throw toAppError(error ?? groupsResult.error, 'Не удалось загрузить подходящие приборы.')
   }
+  const groupByLink = new Map((groupsResult.data ?? []).map((row) => [row.link_id, row.group_id]))
 
   const rows = data ?? []
   const coverPaths = [
@@ -181,6 +186,7 @@ export async function listInventoryItemCompatibleTypes(itemId: string): Promise<
   return rows.map((row) => ({
     id: row.id,
     linkId: row.link_id,
+    groupId: groupByLink.get(row.link_id) ?? null,
     code: row.code,
     name: row.name,
     setCode: row.set_code,
@@ -204,6 +210,22 @@ export async function addDeviceCompatiblePart(
 
   if (error) {
     throw toAppError(error, 'Не удалось добавить связь.')
+  }
+}
+
+export async function setDeviceCompatiblePartGroup(
+  referenceItemId: string,
+  itemId: string,
+  groupId: string,
+): Promise<void> {
+  const { error } = await getSupabase().rpc('set_device_compatible_part_group', {
+    target_reference_item_id: referenceItemId,
+    target_item_id: itemId,
+    target_group_id: groupId,
+  })
+
+  if (error) {
+    throw toAppError(error, 'Не удалось сменить группу.')
   }
 }
 

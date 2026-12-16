@@ -34,7 +34,7 @@ export function OrderServicesBlock({
   /** When false, only the add form is rendered (list lives in work composition table). */
   showLines?: boolean
 }) {
-  const canUpdate = useHasPermission(Permission.OrdersUpdate)
+  const canUpdate = useHasPermission(Permission.OrdersEditWork)
   const linesQuery = useOrderServiceLines(orderId, showLines)
   const add = useAddOrderServiceLine(orderId)
   const [createOpen, setCreateOpen] = useState(false)

@@ -14,10 +14,17 @@ import {
   type CustomerInput,
 } from '../services/customers-service'
 
-export function useCustomers(search: string, page: number, pageSize: number, kind?: CustomerKind) {
+export function useCustomers(
+  search: string,
+  page: number,
+  pageSize: number,
+  kind?: CustomerKind,
+  enabled = true,
+) {
   return useQuery({
     queryKey: queryKeys.customers.list({ search, page, pageSize, kind }),
     queryFn: () => listCustomers(search, page, pageSize, kind),
+    enabled,
     placeholderData: keepPreviousData,
   })
 }

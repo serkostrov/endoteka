@@ -349,7 +349,9 @@ function SheetContent({
           const target = event.target as HTMLElement | null
           if (
             target?.closest?.('[data-slot="dialog-content"]') ||
-            target?.closest?.('[data-slot="dialog-overlay"]')
+            target?.closest?.('[data-slot="dialog-overlay"]') ||
+            // Клик по всплывающей плашке («Вернуть») не закрывает карточку.
+            target?.closest?.('[data-sonner-toaster]')
           ) {
             event.preventDefault()
           }

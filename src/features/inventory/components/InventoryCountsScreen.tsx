@@ -7,7 +7,6 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable } from '@/components/shared/DataTable'
 import { FilterBar } from '@/components/shared/FilterBar'
 import { IconActionButton } from '@/components/shared/IconActionButton'
-import { PageHeader } from '@/components/shared/PageHeader'
 import { SelectionBulkBar } from '@/components/shared/SelectionBulkBar'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -37,6 +36,7 @@ import { useCreateInventoryCount, useDeleteInventoryCount, useInventoryCounts } 
 import type { InventoryCountListItem } from '../services/counts-service'
 import { InventoryCountSheet } from './InventoryCountScreen'
 
+/** Вкладка «Инвентаризация» на складе: документы пересчёта остатков. */
 export function InventoryCountsScreen() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [page, setPage] = useState(1)
@@ -123,11 +123,6 @@ export function InventoryCountsScreen() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Инвентаризация"
-        description="Пересчёт фактических остатков и фиксация расхождений."
-      />
-
       <FilterBar
         end={
           canCount ? (

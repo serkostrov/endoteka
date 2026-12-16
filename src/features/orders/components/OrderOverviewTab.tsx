@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { useOpenEntitySheet } from '@/app/sheet-stack'
 import { SectionCard } from '@/components/shared/SectionCard'
 import { useSheetDirty } from '@/components/ui/sheet'
-import { useHasPermission } from '@/features/auth'
 import { CustomerPicker } from '@/features/customers'
 import { DevicePicker } from '@/features/devices'
 import { useSerialSearch } from '@/features/devices/hooks/use-devices'
@@ -22,7 +21,6 @@ import { useDynamicFieldValues, useDynamicFields } from '@/features/dynamic-fiel
 import { SERIAL_LOOKUP_DEBOUNCE_MS } from '@/lib/constants/devices'
 import { FieldEntity, OrderBuiltinField, fieldLayoutWidthClass, isOrderBuiltinField } from '@/lib/constants/fields'
 import { deviceSerialLine } from '@/features/devices/classification'
-import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
@@ -32,6 +30,7 @@ import type { DynamicFieldValueData } from '@/features/dynamic-fields/services/f
 
 import { useOrderDeadlineHidden } from './OrderBadges'
 import { useUpdateOrder } from '../hooks/use-orders'
+import { useOrderRights } from '../hooks/use-order-rights'
 import type { UpdateOrderInput } from '../services/orders-service'
 import {
   canEditOrderCardField,
@@ -55,8 +54,9 @@ type PartyDraft = {
 
 export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
   const openSheet = useOpenEntitySheet()
-  const canUpdate = useHasPermission(Permission.OrdersUpdate)
-  const canAssign = useHasPermission(Permission.OrdersAssign)
+  const rights = useOrderRights(order)
+  const canUpdate = rights.canEditCard
+  const { canAssign, canEditDates } = rights
   const update = useUpdateOrder(order.id)
   const queryClient = useQueryClient()
   const fieldsQuery = useDynamicFields(FieldEntity.Orders)
@@ -80,7 +80,7 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
   const [saving, setSaving] = useState(false)
   const cardValues = extraDraft ?? mergeOrderCardValues(order, valuesQuery.data ?? {})
   const canEditRepair = canUpdate
-  const canEditResponsible = canUpdate || canAssign
+  const canEditResponsible = canAssign
   const canEditCard =
     canUpdate || activeFields.some((field) => field.code === OrderBuiltinField.Responsible && canAssign)
   const partiesDirty =
@@ -137,11 +137,11 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
     if (canEditRepair && completenessActive && columns.completeness !== order.completeness) {
       patch.completeness = columns.completeness
     }
-    if (canEditRepair && deadlineActive && !sameOrderDate(columns.deadline, order.deadline)) {
+    if (canEditDates && deadlineActive && !sameOrderDate(columns.deadline, order.deadline)) {
       patch.deadline = columns.deadline
       patch.changeDeadline = true
     }
-    if (canEditRepair && readyDateActive && !sameOrderDate(columns.readyDate, order.readyDate)) {
+    if (canEditDates && readyDateActive && !sameOrderDate(columns.readyDate, order.readyDate)) {
       patch.readyDate = columns.readyDate
       patch.changeReadyDate = true
     }
@@ -219,6 +219,7 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
     activeFields,
     canEditCard,
     canEditRepair,
+    canEditDates,
     canEditResponsible,
     canUpdate,
     extraDraft,
@@ -249,7 +250,7 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
 
   return (
     <div className="space-y-4">
-      {canEditRepair ? (
+      {canEditRepair && rights.seeCustomer ? (
         <OrderPartiesEditor
           order={order}
           draft={partyDraft}
@@ -264,11 +265,13 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
             detail={deviceSerialLine(order.serialNumber)}
             onOpen={order.deviceId ? () => openSheet('device', order.deviceId!) : undefined}
           />
-          <EntityCard
-            title="Клиент"
-            name={order.customerName}
-            onOpen={() => openSheet('customer', order.customerId)}
-          />
+          {rights.seeCustomer ? (
+            <EntityCard
+              title="Клиент"
+              name={order.customerName}
+              onOpen={() => openSheet('customer', order.customerId)}
+            />
+          ) : null}
         </div>
       )}
 
@@ -276,7 +279,7 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
         <SectionCard key={group.name} title={group.name} flat>
           <DynamicFieldsGrid className="gap-x-4 gap-y-3">
             {group.fields.map((field) => {
-              const editable = canEditOrderCardField(field, { canUpdate, canAssign })
+              const editable = canEditOrderCardField(field, { canUpdate, canAssign, canEditDates })
               return editable ? (
                 <DynamicFieldRenderer
                   key={field.id}

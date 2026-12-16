@@ -82,6 +82,45 @@ export async function listRolePermissionCodes(roleId: string): Promise<Permissio
     .map((permission) => permission.code as Permission)
 }
 
+/** Сколько действующих сотрудников у каждой роли. */
+export async function countRoleMembers(): Promise<Map<string, number>> {
+  const { data, error } = await getSupabase().from('user_accounts').select('role_id, is_active')
+  if (error) {
+    throw toAppError(error, 'Не удалось посчитать сотрудников.')
+  }
+  const result = new Map<string, number>()
+  for (const row of data ?? []) {
+    if (row.role_id && row.is_active) {
+      result.set(row.role_id, (result.get(row.role_id) ?? 0) + 1)
+    }
+  }
+  return result
+}
+
+/** Права всех ролей разом: id роли → набор кодов. */
+export async function listAllRolePermissions(): Promise<Map<string, Set<Permission>>> {
+  const supabase = getSupabase()
+  const [links, permissions] = await Promise.all([
+    supabase.from('role_permissions').select('role_id, permission_id'),
+    supabase.from('permissions').select('id, code'),
+  ])
+  const error = links.error ?? permissions.error
+  if (error) {
+    throw toAppError(error, 'Не удалось загрузить матрицу прав.')
+  }
+
+  const codeById = new Map((permissions.data ?? []).map((row) => [row.id, row.code as Permission]))
+  const result = new Map<string, Set<Permission>>()
+  for (const link of links.data ?? []) {
+    const code = codeById.get(link.permission_id)
+    if (!code) continue
+    const codes = result.get(link.role_id) ?? new Set<Permission>()
+    codes.add(code)
+    result.set(link.role_id, codes)
+  }
+  return result
+}
+
 export async function saveRolePermissions(roleId: string, permissionCodes: Permission[]): Promise<void> {
   const { error } = await getSupabase().rpc('set_role_permissions', {
     target_role_id: roleId,

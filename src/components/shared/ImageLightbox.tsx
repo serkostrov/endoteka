@@ -326,11 +326,11 @@ export function ImageLightbox({
       <ConfirmDialog
         open={confirmDelete}
         title="Удалить файл"
-        description={`${title} будет удалён из заказа.`}
+        description={`${title}: файл будет удалён, вернуть его нельзя.`}
         confirmLabel="Удалить"
         isPending={deleting}
-        overlayClassName="z-[80]"
-        className="z-[80]"
+        overlayClassName="z-[100]"
+        className="z-[100]"
         onOpenChange={setConfirmDelete}
         onConfirm={() => void confirmRemove()}
       />

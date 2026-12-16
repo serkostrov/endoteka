@@ -23,7 +23,7 @@ import { emptyFieldValue } from '@/features/dynamic-fields/schemas'
 import { useDynamicFields } from '@/features/dynamic-fields/hooks/use-fields'
 import { useHasPermission } from '@/features/auth'
 import { SERIAL_LOOKUP_DEBOUNCE_MS } from '@/lib/constants/devices'
-import { FieldEntity, isOrderBuiltinField } from '@/lib/constants/fields'
+import { FieldEntity, isOrderBuiltinField, OrderBuiltinField } from '@/lib/constants/fields'
 import { Permission } from '@/lib/constants/permissions'
 import { routes, sheets } from '@/lib/constants/routes'
 import { getErrorMessage } from '@/lib/errors'
@@ -37,6 +37,7 @@ import { createOrderSchema, type CreateOrderFormValues } from '../schemas'
 export function CreateOrderScreen() {
   const navigate = useNavigate()
   const canUpdate = useHasPermission(Permission.OrdersUpdate)
+  const canAssign = useHasPermission(Permission.OrdersAssign)
   const previewQuery = usePreviewOrderNumber(true)
   const fieldsQuery = useDynamicFields(FieldEntity.Orders)
   const create = useCreateOrder()
@@ -205,7 +206,11 @@ export function CreateOrderScreen() {
                     field={field}
                     value={extraValues[field.code] ?? emptyFieldValue(field)}
                     onChange={(value) => setExtraValues((current) => ({ ...current, [field.code]: value }))}
-                    disabled={!canUpdate && !isOrderBuiltinField(field.code)}
+                    disabled={
+                        field.code === OrderBuiltinField.Responsible
+                          ? !canAssign
+                          : !canUpdate && !isOrderBuiltinField(field.code)
+                      }
                   />
                 ))}
               </DynamicFieldsGrid>

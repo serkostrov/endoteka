@@ -56,6 +56,7 @@ import {
   useDeleteJournalComment,
   useRestoreJournalComment,
 } from '../hooks/use-comment-deletions'
+import { useCanDeleteFile } from '../hooks/use-order-rights'
 import { useDeleteOrderAttachment, useOrderAttachments, useUploadOrderFile } from '../hooks/use-orders'
 import { orderJournalEventTypeLabel } from '../lib/journal-labels'
 import { JournalStatusChangeBody } from './OrderBadges'
@@ -285,6 +286,7 @@ export type FeedAttachment = {
   createdAt: string
   signedUrl?: string | null
   thumbUrl?: string | null
+  createdBy?: string | null
 }
 
 export type ActivityFeedViewProps = {
@@ -324,10 +326,9 @@ export function ActivityFeedView({
   onDeleteAttachment,
 }: ActivityFeedViewProps) {
   const user = useCurrentUser()
-  const canUpdateOrders = useHasPermission(Permission.OrdersUpdate)
-  const canCreateOrders = useHasPermission(Permission.OrdersCreate)
-  const canWrite = canUpdateOrders || canCreateOrders
-  const canDelete = canUpdateOrders
+  const canWrite = useHasPermission(Permission.OrdersComment)
+  // Чьи именно файлы — решает useCanDeleteFile у каждой плитки.
+  const canDelete = canWrite
   const isDirector = hasRole(user, Role.Director)
   const deletionsQuery = useCommentDeletions(taskContext, orderId)
   const deleteComment = useDeleteJournalComment(taskContext, orderId)
@@ -1126,8 +1127,12 @@ function TaskEntry({
     event.eventType === TaskJournalEvent.Completed
       ? 'Задача выполнена'
       : event.eventType === TaskJournalEvent.Deleted
-        ? 'Задача удалена'
-        : 'Поставлена задача'
+        ? payloadFlag(event.payload, 'unlinked')
+          ? 'Заказ убран из задачи'
+          : 'Задача удалена'
+        : payloadFlag(event.payload, 'linked')
+          ? 'Заказ добавлен в задачу'
+          : 'Поставлена задача'
   const deleted = event.eventType === TaskJournalEvent.Deleted
   const canOpenSheet = Boolean(task && currentUserId && task.createdBy === currentUserId)
 
@@ -1223,6 +1228,7 @@ function BubbleAttachments({
   deleting: boolean
   onDelete: (item: FeedAttachment) => Promise<void>
 }) {
+  const canDeleteFile = useCanDeleteFile()
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<FeedAttachment | null>(null)
   const [expanded, setExpanded] = useState(false)
@@ -1257,7 +1263,7 @@ function BubbleAttachments({
               <PhotoTile
                 key={item.id}
                 item={item}
-                canDelete={canDelete}
+                canDelete={canDelete && canDeleteFile(item)}
                 deleting={deleting}
                 onOpen={() => setViewerIndex(photos.findIndex((entry) => entry.id === item.id))}
                 onDelete={() => setDeleteTarget(item)}
@@ -1281,7 +1287,7 @@ function BubbleAttachments({
               <DocTile
                 key={item.id}
                 item={item}
-                canDelete={canDelete}
+                canDelete={canDelete && canDeleteFile(item)}
                 deleting={deleting}
                 onDelete={() => setDeleteTarget(item)}
               />
@@ -1292,7 +1298,7 @@ function BubbleAttachments({
           <FilePlaque
             key={item.id}
             item={item}
-            canDelete={canDelete}
+            canDelete={canDelete && canDeleteFile(item)}
             deleting={deleting}
             onDelete={() => setDeleteTarget(item)}
           />
@@ -1308,7 +1314,7 @@ function BubbleAttachments({
         items={lightboxItems}
         index={viewerIndex ?? 0}
         onIndexChange={setViewerIndex}
-        onDelete={canDelete ? handleLightboxDelete : undefined}
+        onDelete={canDelete && canDeleteFile(photos[viewerIndex ?? 0]) ? handleLightboxDelete : undefined}
       />
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -1767,6 +1773,10 @@ function payloadNumber(payload: Json, key: string): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value)
   return null
+}
+
+function payloadFlag(payload: Json, key: string): boolean {
+  return Boolean(payload && typeof payload === 'object' && !Array.isArray(payload) && payload[key] === true)
 }
 
 function payloadDeleted(payload: Json): boolean {

@@ -79,7 +79,7 @@ function parseNonNegative(value: string): number | null {
 }
 
 export function AssemblyPartsBlock({ orderId }: { orderId: string }) {
-  const canEdit = useHasPermission(Permission.OrdersUpdate)
+  const canEdit = useHasPermission(Permission.OrdersEditWork)
   const { parts, addPart, updatePart, removePart } = useAssemblyPartsDraft()
   const [sheetMode, setSheetMode] = useState<'create' | 'edit' | null>(null)
   const [openedPart, setOpenedPart] = useState<AssemblyPartDraft | null>(null)

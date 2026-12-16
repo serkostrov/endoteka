@@ -51,9 +51,7 @@ type OrderBulkActionsProps = {
 export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps) {
   const count = selectedIds.length
   const canDelete = useHasPermission(Permission.OrdersDelete)
-  const canChangeStatusOnly = useHasPermission(Permission.OrdersChangeStatus)
-  const canUpdateOrders = useHasPermission(Permission.OrdersUpdate)
-  const canChangeStatus = canChangeStatusOnly || canUpdateOrders
+  const canChangeStatus = useHasPermission(Permission.OrdersChangeStatus)
   const canReadDocs = useHasPermission(Permission.DocumentsRead)
   const canCreateDocs = useHasPermission(Permission.DocumentsCreate)
   const canPrintDocs = useHasPermission(Permission.DocumentsPrint)

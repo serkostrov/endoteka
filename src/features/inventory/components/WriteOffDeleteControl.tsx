@@ -32,6 +32,8 @@ export function WriteOffDeleteControl({
   variant = 'icon',
 }: WriteOffDeleteControlProps) {
   const canWriteOff = useHasPermission(Permission.InventoryWriteOff)
+  // Скрыть документ без отмены может только тот, кому можно удалять со склада.
+  const canHide = useHasPermission(Permission.InventoryDelete)
   const remove = useDeleteInventoryWriteOff()
   const [open, setOpen] = useState(false)
   const [pendingMode, setPendingMode] = useState<InventoryWriteOffDeleteMode | null>(null)
@@ -108,15 +110,23 @@ export function WriteOffDeleteControl({
         <ConfirmDialog
           open={open}
           title="Удалить списание?"
-          description={`${reasonLabel}: «Удалить запись» скроет документ без изменения остатка. «Отменить списание» вернёт количество на склад.`}
+          description={
+            canHide
+              ? `${reasonLabel}: «Удалить запись» скроет документ без изменения остатка. «Отменить списание» вернёт количество на склад.`
+              : `${reasonLabel}: количество вернётся на склад. Отменить списание может тот, кто его оформил, в течение суток.`
+          }
           cancelLabel="Отменить"
           confirmLabel="Отменить списание"
-          extraAction={{
-            label: 'Удалить запись',
-            variant: 'outline',
-            isPending: pendingMode === 'hide',
-            onClick: () => void runDelete('hide'),
-          }}
+          extraAction={
+            canHide
+              ? {
+                label: 'Удалить запись',
+                variant: 'outline',
+                isPending: pendingMode === 'hide',
+                onClick: () => void runDelete('hide'),
+                }
+              : undefined
+          }
           isPending={pendingMode === 'reverse'}
           onOpenChange={setOpen}
           onConfirm={() => void runDelete('reverse')}

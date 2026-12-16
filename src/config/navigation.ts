@@ -1,5 +1,4 @@
 import {
-  ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
   ListChecks,
@@ -23,7 +22,8 @@ export type NavItem = {
   label: string
   to: string
   icon: LucideIcon
-  permission: Permission
+  /** Одно право или несколько: хватит любого. */
+  permission: Permission | Permission[]
   description: string
   badgeCount?: number
 }
@@ -78,28 +78,21 @@ export const navGroups: NavGroup[] = [
         to: routes.inventory,
         icon: Package,
         permission: Permission.InventoryRead,
-        description: 'Текущие остатки на складе',
+        description: 'Остатки, список на закупку и инвентаризация',
       },
       {
         label: 'Приходы',
         to: routes.inventoryReceipts,
         icon: PackagePlus,
-        permission: Permission.InventoryReceive,
+        permission: [Permission.InventoryReceive, Permission.FinanceRead],
         description: 'Поступления товара на склад',
       },
       {
         label: 'Списания',
         to: routes.inventoryWriteOffs,
         icon: PackageMinus,
-        permission: Permission.InventoryWriteOff,
+        permission: [Permission.InventoryWriteOff, Permission.FinanceRead],
         description: 'Списание товара со склада',
-      },
-      {
-        label: 'Инвентаризация',
-        to: routes.inventoryCounts,
-        icon: ClipboardCheck,
-        permission: Permission.InventoryCount,
-        description: 'Пересчёт и сверка остатков',
       },
       {
         label: 'Продажи',
@@ -166,7 +159,9 @@ export function filterNavGroups(
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => canAccess(item.permission)),
+      items: group.items.filter((item) =>
+        (Array.isArray(item.permission) ? item.permission : [item.permission]).some(canAccess),
+      ),
     }))
     .filter((group) => group.items.length > 0)
 }

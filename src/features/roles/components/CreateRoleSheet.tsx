@@ -56,7 +56,7 @@ export function CreateRoleSheet({ open, onOpenChange }: CreateRoleSheetProps) {
       })
       toast.success('Роль создана')
       onOpenChange(false)
-      navigate(`${routes.roles}/${id}`)
+      navigate(`${routes.roles}?role=${id}`)
     } catch (error) {
       const message = getErrorMessage(error)
       form.setError('name', { message })

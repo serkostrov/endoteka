@@ -38,7 +38,8 @@ import { formatDateTime, localDateTimeToIso } from '@/lib/utils/date'
 import { TaskAssigneeSelect } from './TaskAssigneeSelect'
 import { TaskCompleteControl } from './TaskCompleteControl'
 import { TaskDeleteControl } from './TaskDeleteControl'
-import { useTask, useUpdateTask } from '../hooks/use-tasks'
+import { TaskOrdersPicker } from './TaskOrderPicker'
+import { useSetTaskOrders, useTask, useUpdateTask } from '../hooks/use-tasks'
 import { formatTaskDueDate, isTaskOverdue, type Task } from '../services/tasks-service'
 
 type TaskDetailSheetProps = {
@@ -161,13 +162,18 @@ function TaskSheetCard({ task }: { task: Task }) {
                 </EntitySheetLink>
               </span>
             ) : (
-              <EntitySheetLink
-                kind="order"
-                id={task.orderId}
-                className="text-xs text-primary hover:underline"
-              >
-                Заказ {task.orderNumber}
-              </EntitySheetLink>
+              <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                {task.orders.map((order) => (
+                  <EntitySheetLink
+                    key={order.id}
+                    kind="order"
+                    id={order.id}
+                    className="text-primary hover:underline"
+                  >
+                    Заказ {order.number}
+                  </EntitySheetLink>
+                ))}
+              </span>
             )
           ) : null}
           <span className="text-xs text-muted-foreground">
@@ -200,7 +206,13 @@ function TaskSheetCard({ task }: { task: Task }) {
 }
 
 function TaskSheetForm({ task }: { task: Task }) {
-  const update = useUpdateTask(task.id, task.orderId)
+  const update = useUpdateTask(task.id)
+  const saveOrders = useSetTaskOrders(task.id)
+  // У задачи сборки всегда один заказ — он не меняется.
+  const canPickOrders = useHasPermission(Permission.OrdersRead) && task.context !== 'assembly'
+  const [orders, setOrders] = useState(task.orders)
+  const ordersChanged = orders.map((order) => order.id).join() !== task.orders.map((order) => order.id).join()
+  const saving = update.isPending || saveOrders.isPending
   const [title, setTitle] = useState(task.title)
   const [body, setBody] = useState(task.body)
   const [assigneeId, setAssigneeId] = useState(task.assigneeId ?? TASK_ASSIGNEE_NONE)
@@ -211,7 +223,8 @@ function TaskSheetForm({ task }: { task: Task }) {
     body !== task.body ||
     assigneeId !== (task.assigneeId ?? TASK_ASSIGNEE_NONE) ||
     dueDate !== (task.dueDate ?? '') ||
-    priority !== task.priority
+    priority !== task.priority ||
+    ordersChanged
   useSheetDirty(dirty, persist)
 
   async function persist() {
@@ -226,6 +239,9 @@ function TaskSheetForm({ task }: { task: Task }) {
       dueDate: localDateTimeToIso(dueDate),
       priority,
     })
+    if (ordersChanged) {
+      await saveOrders.mutateAsync(orders.map((order) => order.id))
+    }
     toast.success('Сохранено')
   }
 
@@ -287,6 +303,12 @@ function TaskSheetForm({ task }: { task: Task }) {
           <Label htmlFor="task-sheet-due">Срок</Label>
           <DatePicker id="task-sheet-due" withTime value={dueDate} onChange={setDueDate} />
         </div>
+        {canPickOrders ? (
+          <div className="space-y-2">
+            <Label>Заказы{orders.length > 1 ? ` · ${orders.length}` : ''}</Label>
+            <TaskOrdersPicker orders={orders} onChange={setOrders} />
+          </div>
+        ) : null}
       </div>
       <SheetFooter className="mt-0 flex-row flex-wrap items-center justify-between gap-2 border-t">
         <TaskCompleteControl task={task} variant="button" size="default" />
@@ -296,8 +318,8 @@ function TaskSheetForm({ task }: { task: Task }) {
               Закрыть
             </Button>
           </SheetClose>
-          <Button type="submit" disabled={update.isPending || !dirty}>
-            {update.isPending ? 'Сохранение…' : 'Сохранить'}
+          <Button type="submit" disabled={saving || !dirty}>
+            {saving ? 'Сохранение…' : 'Сохранить'}
           </Button>
         </div>
       </SheetFooter>

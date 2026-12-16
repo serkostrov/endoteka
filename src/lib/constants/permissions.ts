@@ -7,6 +7,12 @@ export const Permission = {
   OrdersDelete: 'orders:delete',
   OrdersChangeStatus: 'orders:change_status',
   OrdersAssign: 'orders:assign',
+  OrdersReadAll: 'orders:read_all',
+  OrdersReadPrices: 'orders:read_prices',
+  OrdersEditWork: 'orders:edit_work',
+  OrdersEditPrices: 'orders:edit_prices',
+  OrdersEditClosed: 'orders:edit_closed',
+  OrdersComment: 'orders:comment',
   CustomersRead: 'customers:read',
   CustomersCreate: 'customers:create',
   CustomersUpdate: 'customers:update',
@@ -15,11 +21,13 @@ export const Permission = {
   DevicesCreate: 'devices:create',
   DevicesUpdate: 'devices:update',
   DevicesDelete: 'devices:delete',
+  DevicesEditModels: 'devices:edit_models',
   TasksRead: 'tasks:read',
   TasksCreate: 'tasks:create',
   TasksUpdate: 'tasks:update',
   TasksDelete: 'tasks:delete',
   TasksManageOthers: 'tasks:manage_others',
+  TasksReadAll: 'tasks:read_all',
   DiagnosticsRead: 'diagnostics:read',
   DiagnosticsUpdate: 'diagnostics:update',
   InventoryRead: 'inventory:read',
@@ -45,6 +53,7 @@ export const Permission = {
   SettingsRead: 'settings:read',
   SettingsUpdate: 'settings:update',
   AuditRead: 'audit:read',
+  FinanceRead: 'finance:read',
 } as const
 
 export type Permission = (typeof Permission)[keyof typeof Permission]
@@ -55,11 +64,13 @@ export const Role = {
   ChiefEngineer: 'chief_engineer',
   Storekeeper: 'storekeeper',
   Director: 'director',
+  ExternalEngineer: 'external_engineer',
+  Guest: 'guest',
 } as const
 
 export type Role = (typeof Role)[keyof typeof Role]
 
 export const ProtectedRole = {
   Director: Role.Director,
-  ChiefEngineer: Role.ChiefEngineer,
+  Guest: Role.Guest,
 } as const

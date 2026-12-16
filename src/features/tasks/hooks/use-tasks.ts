@@ -9,6 +9,7 @@ import {
   getTask,
   listTasks,
   setTaskCompleted,
+  setTaskOrders,
   updateTask,
   type CreateTaskInput,
   type TaskListFilters,
@@ -41,26 +42,28 @@ export function useOpenTaskCount(enabled: boolean) {
   })
 }
 
-function invalidateTasks(queryClient: ReturnType<typeof useQueryClient>, taskId?: string, orderId?: string | null) {
+/** История заказов и сборок: у задачи может быть несколько заказов, поэтому обновляем открытые целиком. */
+function invalidateOrderJournals(queryClient: ReturnType<typeof useQueryClient>) {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all }),
-    taskId ? queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(taskId) }) : Promise.resolve(),
-    orderId ? queryClient.invalidateQueries({ queryKey: queryKeys.orders.history(orderId) }) : Promise.resolve(),
-    orderId ? queryClient.invalidateQueries({ queryKey: queryKeys.assemblies.journal(orderId) }) : Promise.resolve(),
+    queryClient.invalidateQueries({ queryKey: ['orders', 'history'] }),
+    queryClient.invalidateQueries({ queryKey: ['assemblies', 'journal'] }),
   ])
 }
 
-function refreshTasksAfterDelete(
-  queryClient: ReturnType<typeof useQueryClient>,
-  orderId?: string | null,
-) {
+function invalidateTasks(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all }),
+    invalidateOrderJournals(queryClient),
+  ])
+}
+
+function refreshTasksAfterDelete(queryClient: ReturnType<typeof useQueryClient>) {
   return Promise.all([
     queryClient.invalidateQueries({
       queryKey: queryKeys.tasks.all,
       predicate: (query) => query.queryKey[1] !== 'detail',
     }),
-    orderId ? queryClient.invalidateQueries({ queryKey: queryKeys.orders.history(orderId) }) : Promise.resolve(),
-    orderId ? queryClient.invalidateQueries({ queryKey: queryKeys.assemblies.journal(orderId) }) : Promise.resolve(),
+    invalidateOrderJournals(queryClient),
   ])
 }
 
@@ -69,19 +72,30 @@ export function useCreateTask() {
 
   return useMutation({
     mutationFn: (input: CreateTaskInput) => createTask(input),
-    onSuccess: async (_id, input) => {
-      await invalidateTasks(queryClient, undefined, input.orderId)
+    onSuccess: async () => {
+      await invalidateTasks(queryClient)
     },
   })
 }
 
-export function useUpdateTask(taskId: string, orderId?: string | null) {
+export function useUpdateTask(taskId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: UpdateTaskInput) => updateTask(taskId, input),
     onSuccess: async () => {
-      await invalidateTasks(queryClient, taskId, orderId)
+      await invalidateTasks(queryClient)
+    },
+  })
+}
+
+export function useSetTaskOrders(taskId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (orderIds: string[]) => setTaskOrders(taskId, orderIds),
+    onSuccess: async () => {
+      await invalidateTasks(queryClient)
     },
   })
 }
@@ -91,8 +105,8 @@ export function useDeleteTask() {
 
   return useMutation({
     mutationFn: (input: { id: string; orderId?: string | null }) => deleteTask(input.id),
-    onSuccess: async (_void, input) => {
-      await refreshTasksAfterDelete(queryClient, input.orderId)
+    onSuccess: async () => {
+      await refreshTasksAfterDelete(queryClient)
     },
   })
 }
@@ -103,8 +117,8 @@ export function useSetTaskCompleted() {
   return useMutation({
     mutationFn: (input: { id: string; completed: boolean; orderId?: string | null }) =>
       setTaskCompleted(input.id, input.completed),
-    onSuccess: async (_void, input) => {
-      await invalidateTasks(queryClient, input.id, input.orderId)
+    onSuccess: async () => {
+      await invalidateTasks(queryClient)
     },
   })
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { EntityPhotoStrip } from '@/components/shared/EntityPhotoStrip'
+import { PhotoGallery } from '@/components/shared/PhotoGallery'
 import {
   ImageGalleryGrid,
   ImageLightbox,
@@ -21,9 +22,12 @@ import { REFERENCE_ITEM_PHOTO_ACCEPT } from '../services/reference-item-photos-s
 type ReferenceItemPhotosProps = {
   referenceItemId: string
   canEdit: boolean
+  /** strip — обложка и боковые превью; gallery — большое фото и ряд маленьких под ним. */
+  layout?: 'strip' | 'gallery'
 }
 
-export function ReferenceItemPhotos({ referenceItemId, canEdit }: ReferenceItemPhotosProps) {
+export function ReferenceItemPhotos({ referenceItemId, canEdit, layout = 'strip' }: ReferenceItemPhotosProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
   const [galleryOpen, setGalleryOpen] = useState(false)
   const photosQuery = useReferenceItemPhotos(referenceItemId)
@@ -80,23 +84,35 @@ export function ReferenceItemPhotos({ referenceItemId, canEdit }: ReferenceItemP
 
   return (
     <>
-      <EntityPhotoStrip
-        canEdit={canEdit}
-        photos={lightboxItems}
-        uploading={upload.isPending || setCover.isPending}
-        onAdd={() => void handleAddPhotos()}
-        onOpen={(index) => setViewerIndex(index)}
-        onOpenGallery={() => setGalleryOpen(true)}
-        onSetCover={
-          canEdit
-            ? (photo) => {
-                if (photo.id) {
-                  void handleSetCover(photo.id)
+      {layout === 'gallery' && lightboxItems.length > 0 ? (
+        <PhotoGallery
+          photos={lightboxItems}
+          selectedId={selectedId}
+          canEdit={canEdit}
+          uploading={upload.isPending || setCover.isPending}
+          onSelect={setSelectedId}
+          onOpen={setViewerIndex}
+          onAdd={() => void handleAddPhotos()}
+        />
+      ) : (
+        <EntityPhotoStrip
+          canEdit={canEdit}
+          photos={lightboxItems}
+          uploading={upload.isPending || setCover.isPending}
+          onAdd={() => void handleAddPhotos()}
+          onOpen={(index) => setViewerIndex(index)}
+          onOpenGallery={() => setGalleryOpen(true)}
+          onSetCover={
+            canEdit
+              ? (photo) => {
+                  if (photo.id) {
+                    void handleSetCover(photo.id)
+                  }
                 }
-              }
-            : undefined
-        }
-      />
+              : undefined
+          }
+        />
+      )}
 
       <ImageGalleryGrid
         open={galleryOpen}

@@ -40,6 +40,8 @@ import {
   parseQuantity,
 } from '@/lib/constants/inventory'
 import { routes } from '@/lib/constants/routes'
+import { useHasPermission } from '@/features/auth'
+import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { formatDateTime } from '@/lib/utils/date'
 import { cn } from '@/lib/utils'
@@ -93,7 +95,8 @@ function InventoryCountSheetContent({ countId, onClose }: { countId: string; onC
   const remove = useDeleteInventoryCount()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const document = countQuery.data
-  const canDelete = Boolean(document && document.status !== InventoryCountStatus.Completed)
+  const canCount = useHasPermission(Permission.InventoryCount)
+  const canDelete = canCount && Boolean(document && document.status !== InventoryCountStatus.Completed)
 
   async function handleDelete() {
     if (!document) {
@@ -164,9 +167,11 @@ function CountDocumentBody({
   hideChromeDelete?: boolean
 }) {
   const navigate = useNavigate()
+  const canCount = useHasPermission(Permission.InventoryCount)
   const editable =
-    document.status === InventoryCountStatus.Draft || document.status === InventoryCountStatus.InProgress
-  const canDelete = document.status !== InventoryCountStatus.Completed && !hideChromeDelete
+    canCount &&
+    (document.status === InventoryCountStatus.Draft || document.status === InventoryCountStatus.InProgress)
+  const canDelete = canCount && document.status !== InventoryCountStatus.Completed && !hideChromeDelete
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [tab, setTab] = useState<(typeof countTabs)[number]['id']>('count')
   const linesQuery = useInventoryCountLines(
@@ -223,7 +228,7 @@ function CountDocumentBody({
       if (onDeleted) {
         onDeleted()
       } else {
-        navigate(routes.inventoryCounts)
+        navigate(`${routes.inventory}?tab=counts`)
       }
     } catch (error) {
       toast.error(getErrorMessage(error))

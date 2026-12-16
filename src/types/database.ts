@@ -2060,6 +2060,18 @@ export type Database = {
         Args: { p_customer_id: string; p_data: Json }
         Returns: undefined
       }
+      save_customer_person_card: {
+        Args: { p_customer_id: string; p_data: Json }
+        Returns: undefined
+      }
+      save_customer_link: {
+        Args: { p_person_id: string; p_org_id: string; p_role: string }
+        Returns: undefined
+      }
+      delete_customer_link: {
+        Args: { p_person_id: string; p_org_id: string }
+        Returns: undefined
+      }
       set_customer_kind: {
         Args: { p_customer_id: string; p_kind: string }
         Returns: undefined
@@ -2358,6 +2370,14 @@ export type Database = {
       }
       set_reference_item_photo_cover: {
         Args: { target_photo_id: string }
+        Returns: undefined
+      }
+      list_item_compatible_groups: {
+        Args: { target_item_id: string }
+        Returns: { link_id: string; group_id: string }[]
+      }
+      set_device_compatible_part_group: {
+        Args: { target_reference_item_id: string; target_item_id: string; target_group_id: string }
         Returns: undefined
       }
       add_device_compatible_part: {
@@ -2911,6 +2931,25 @@ export type Database = {
       count_open_tasks: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      create_task_with_orders: {
+        Args: {
+          p_title: string
+          p_body: string
+          p_assignee_id: string | null
+          p_due_date: string | null
+          p_priority: string
+          p_order_ids: string[]
+        }
+        Returns: string
+      }
+      set_task_orders: {
+        Args: { p_task_id: string; p_order_ids: string[] }
+        Returns: undefined
+      }
+      list_task_orders: {
+        Args: { p_task_ids: string[] }
+        Returns: { task_id: string; orders: Json }[]
       }
       create_task: {
         Args: {

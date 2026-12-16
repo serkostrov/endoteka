@@ -90,7 +90,7 @@ function AssemblyDetailCard({
   historyOpen: boolean
   onHistoryOpenChange: (open: boolean) => void
 }) {
-  const canEdit = useHasPermission(Permission.OrdersUpdate)
+  const canEdit = useHasPermission(Permission.OrdersEditWork)
   const { parts, dirty, completenessPct, toSavePayload, resetFromServer } = useAssemblyPartsDraft()
   const saveParts = useSaveAssemblyParts(assembly.id)
   const [saving, setSaving] = useState(false)

@@ -150,7 +150,7 @@ function TaskBody({
 }
 
 function TaskEditForm({ task }: { task: Task }) {
-  const update = useUpdateTask(task.id, task.orderId)
+  const update = useUpdateTask(task.id)
   const [title, setTitle] = useState(task.title)
   const [body, setBody] = useState(task.body)
   const [assigneeId, setAssigneeId] = useState(task.assigneeId ?? TASK_ASSIGNEE_NONE)

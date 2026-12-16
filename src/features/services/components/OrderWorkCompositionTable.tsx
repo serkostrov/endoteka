@@ -35,6 +35,8 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useHasPermission } from '@/features/auth'
+import { useOrderRights } from '@/features/orders/hooks/use-order-rights'
+import { useOrder } from '@/features/orders/hooks/use-orders'
 import {
   DynamicFieldRenderer,
   DynamicFieldValue,
@@ -90,8 +92,11 @@ function isOrderOnlyLine(line: WorkDraftLine) {
 }
 
 export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
-  const canWriteOff = useHasPermission(Permission.InventoryWriteOff)
-  const canUpdateServices = useHasPermission(Permission.OrdersUpdate)
+  const orderQuery = useOrder(orderId)
+  const rights = useOrderRights(orderQuery.data)
+  const canWriteOff = useHasPermission(Permission.InventoryWriteOff) && rights.canEditWork
+  const canUpdateServices = rights.canEditWork
+  const canOpenItems = useHasPermission(Permission.InventoryRead)
   const workDraft = useOrderWorkCompositionDraft()
   const partsQuery = useOrderInventoryUsage(orderId)
   const servicesQuery = useOrderServiceLines(orderId)
@@ -110,6 +115,8 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
 
   const groups = useMemo(() => groupDraftLines(workDraft.visibleLines), [workDraft.visibleLines])
   const hasLines = groups.length > 0
+  // Сквозная нумерация по всем исполнителям.
+  const lineNumbers = new Map(groups.flatMap((group) => group.lines).map((line, index) => [line.key, index + 1]))
   const hasFields = activeFields.length > 0
 
   if (error) {
@@ -144,11 +151,12 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
             <div className="space-y-3 md:hidden">
               {groups.map((group) => (
                 <ActorGroupCards
+                  lineNumbers={lineNumbers}
                   key={group.actorName}
                   group={group}
                   canWriteOff={canWriteOff}
                   canUpdateServices={canUpdateServices}
-                  onOpenPart={(itemId) => setOpenedItemId(itemId)}
+                  onOpenPart={(itemId) => (canOpenItems ? setOpenedItemId(itemId) : undefined)}
                   onOpenCatalogService={(line) => setOpenedCatalogService(line)}
                   onOpenCustomPart={(line) => setCustomPart(line)}
                   onOpenCustomService={(line) => setCustomService(line)}
@@ -158,7 +166,7 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
             <div className="hidden md:block">
               <Table className="min-w-[40rem] table-fixed">
                 <colgroup>
-                  <col style={{ width: '2rem' }} />
+                  <col style={{ width: '3.25rem' }} />
                   <col />
                   <col style={{ width: '7.5rem' }} />
                   <col style={{ width: '6.5rem' }} />
@@ -174,7 +182,7 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
                     <TableHead
                       className={cn(cellPad, 'h-8 text-right text-xs font-medium text-muted-foreground')}
                     >
-                      Цена, ₽
+                      {rights.seePrices ? 'Цена, ₽' : null}
                     </TableHead>
                     <TableHead
                       className={cn(
@@ -187,7 +195,7 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
                     <TableHead
                       className={cn(cellPad, 'h-8 text-right text-xs font-medium text-muted-foreground')}
                     >
-                      Сумма, ₽
+                      {rights.seePrices ? 'Сумма, ₽' : null}
                     </TableHead>
                     <TableHead className={cn(cellPad, 'h-8')} aria-hidden />
                   </TableRow>
@@ -195,11 +203,12 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
                 <TableBody>
                   {groups.map((group) => (
                     <ActorGroupRows
+                      lineNumbers={lineNumbers}
                       key={group.actorName}
                       group={group}
                       canWriteOff={canWriteOff}
                       canUpdateServices={canUpdateServices}
-                      onOpenPart={(itemId) => setOpenedItemId(itemId)}
+                      onOpenPart={(itemId) => (canOpenItems ? setOpenedItemId(itemId) : undefined)}
                       onOpenCatalogService={(line) => setOpenedCatalogService(line)}
                       onOpenCustomPart={(line) => setCustomPart(line)}
                       onOpenCustomService={(line) => setCustomService(line)}
@@ -387,6 +396,7 @@ function WorkCompositionFields({
 }
 
 type ActorGroupHandlers = {
+  lineNumbers: Map<string, number>
   group: ActorGroup
   canWriteOff: boolean
   canUpdateServices: boolean
@@ -430,6 +440,7 @@ function openWorkLine(
 
 function ActorGroupCards({
   group,
+  lineNumbers,
   canWriteOff,
   canUpdateServices,
   onOpenPart,
@@ -445,6 +456,7 @@ function ActorGroupCards({
           <li key={line.key}>
             <WorkLineCard
               line={line}
+              number={lineNumbers.get(line.key)}
               canEdit={lineCanEdit(line, canWriteOff, canUpdateServices)}
               onOpen={() =>
                 openWorkLine(line, {
@@ -464,6 +476,7 @@ function ActorGroupCards({
 
 function ActorGroupRows({
   group,
+  lineNumbers,
   canWriteOff,
   canUpdateServices,
   onOpenPart,
@@ -482,6 +495,7 @@ function ActorGroupRows({
         <WorkLineRow
           key={line.key}
           line={line}
+          number={lineNumbers.get(line.key)}
           canEdit={lineCanEdit(line, canWriteOff, canUpdateServices)}
           onOpen={() =>
             openWorkLine(line, {
@@ -499,14 +513,18 @@ function ActorGroupRows({
 
 function WorkLineCard({
   line,
+  number,
   canEdit,
   onOpen,
 }: {
   line: WorkDraftLine
+  number: number | undefined
   canEdit: boolean
   onOpen: () => void
 }) {
   const workDraft = useOrderWorkCompositionDraft()
+  // Цену меняют по праву «Цены и сроки», даже если количество складской детали трогать нельзя.
+  const { seePrices, canEditPrices } = useOrderRights(useOrder(workDraft.orderId).data)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const amount = line.quantity * line.unitPrice
   const TypeIcon = line.kind === 'part' ? Briefcase : Wrench
@@ -521,6 +539,7 @@ function WorkLineCard({
           title="Открыть карточку"
         >
           <div className="flex items-start gap-2">
+            <span className="mt-0.5 shrink-0 text-xs text-[#868E96] tabular-nums">{number}</span>
             <TypeIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground opacity-70" aria-hidden />
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium text-primary">{line.name}</p>
@@ -549,8 +568,12 @@ function WorkLineCard({
 
       <div className="mt-3 grid grid-cols-3 gap-2">
         <label className="space-y-1">
-          <span className="text-[11px] font-medium text-muted-foreground">Цена, ₽</span>
-          <InlineNumberField line={line} field="unitPrice" disabled={!canEdit} align="left" />
+          {seePrices ? (
+            <>
+              <span className="text-[11px] font-medium text-muted-foreground">Цена, ₽</span>
+              <InlineNumberField line={line} field="unitPrice" disabled={!canEditPrices} align="left" />
+            </>
+          ) : null}
         </label>
         <label className="space-y-1">
           <span className="text-[11px] font-medium text-muted-foreground">Кол-во</span>
@@ -563,8 +586,12 @@ function WorkLineCard({
           />
         </label>
         <div className="space-y-1 text-right">
-          <span className="text-[11px] font-medium text-muted-foreground">Сумма, ₽</span>
-          <p className="h-8 content-center text-sm tabular-nums">{formatMoney(amount)}</p>
+          {seePrices ? (
+            <>
+              <span className="text-[11px] font-medium text-muted-foreground">Сумма, ₽</span>
+              <p className="h-8 content-center text-sm tabular-nums">{formatMoney(amount)}</p>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -575,14 +602,18 @@ function WorkLineCard({
 
 function WorkLineRow({
   line,
+  number,
   canEdit,
   onOpen,
 }: {
   line: WorkDraftLine
+  number: number | undefined
   canEdit: boolean
   onOpen: () => void
 }) {
   const workDraft = useOrderWorkCompositionDraft()
+  // Цену меняют по праву «Цены и сроки», даже если количество складской детали трогать нельзя.
+  const { seePrices, canEditPrices } = useOrderRights(useOrder(workDraft.orderId).data)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const amount = line.quantity * line.unitPrice
   const TypeIcon = line.kind === 'part' ? Briefcase : Wrench
@@ -613,8 +644,11 @@ function WorkLineRow({
         }
       }}
     >
-      <TableCell className={cn(cellPad, 'w-8 text-muted-foreground')}>
-        <TypeIcon className="size-3.5 opacity-70" aria-hidden />
+      <TableCell className={cn(cellPad, 'text-muted-foreground')}>
+        <span className="flex items-center gap-1.5">
+          <span className="w-4 shrink-0 text-right text-xs text-[#868E96] tabular-nums">{number}</span>
+          <TypeIcon className="size-3.5 shrink-0 opacity-70" aria-hidden />
+        </span>
         <span className="sr-only">{line.kind === 'part' ? 'Запчасть' : 'Услуга'}</span>
       </TableCell>
       <TableCell className={cn(cellPad, 'max-w-0 whitespace-normal')}>
@@ -636,7 +670,7 @@ function WorkLineRow({
         ) : null}
       </TableCell>
       <TableCell className={cn(cellPad, 'whitespace-nowrap text-right')}>
-        <InlineNumberField line={line} field="unitPrice" disabled={!canEdit} />
+        {seePrices ? <InlineNumberField line={line} field="unitPrice" disabled={!canEditPrices} /> : null}
       </TableCell>
       <TableCell className={cn(cellPad, 'whitespace-nowrap text-right')}>
         <InlineNumberField
@@ -647,7 +681,7 @@ function WorkLineRow({
         />
       </TableCell>
       <TableCell className={cn(cellPad, 'whitespace-nowrap text-right text-sm tabular-nums')}>
-        {formatMoney(amount)}
+        {seePrices ? formatMoney(amount) : null}
       </TableCell>
       <TableCell className={cellPad}>
         {canEdit ? (
