@@ -302,7 +302,7 @@ function ItemBatchesSection({ batches }: { batches: InventoryBatch[] }) {
                   </p>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                  пришло {formatQuantity(row.quantity)} · {formatMoney(row.purchasePrice)}
+                  пришло {formatQuantity(row.quantity)} по {formatMoney(row.purchasePrice)}
                 </p>
               </div>
             ))}

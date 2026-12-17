@@ -8,6 +8,7 @@ import {
   deleteTask,
   getTask,
   listTasks,
+  patchTask,
   setTaskCompleted,
   setTaskOrders,
   updateTask,
@@ -83,6 +84,17 @@ export function useUpdateTask(taskId: string) {
 
   return useMutation({
     mutationFn: (input: UpdateTaskInput) => updateTask(taskId, input),
+    onSuccess: async () => {
+      await invalidateTasks(queryClient)
+    },
+  })
+}
+
+export function usePatchTask(taskId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (patch: Partial<UpdateTaskInput>) => patchTask(taskId, patch),
     onSuccess: async () => {
       await invalidateTasks(queryClient)
     },

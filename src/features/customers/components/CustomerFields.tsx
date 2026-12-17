@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { useCustomerInnMatches } from '../hooks/use-customers'
 import { nameLabel, type CustomerFormValues } from '../schemas'
 import { formatRuPhone, RU_PHONE_PLACEHOLDER } from '@/lib/utils/phone'
+import { normalizeQuotes } from '@/lib/utils/quotes'
 
 type CustomerFieldsProps = {
   form: UseFormReturn<CustomerFormValues>
@@ -102,7 +103,15 @@ export function CustomerFields({
             <FormItem>
               <FormLabel>{nameLabel(kind)}</FormLabel>
               <FormControl>
-                <Input {...field} disabled={disabled} autoComplete={isOrg ? 'organization' : 'name'} />
+                <Input
+                  {...field}
+                  disabled={disabled}
+                  autoComplete={isOrg ? 'organization' : 'name'}
+                  onBlur={() => {
+                    fixQuotes(field.value, field.onChange)
+                    field.onBlur()
+                  }}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -155,7 +164,15 @@ export function CustomerFields({
           <FormItem>
             <FormLabel>Заметка</FormLabel>
             <FormControl>
-              <Textarea {...field} disabled={disabled} rows={3} />
+              <Textarea
+                {...field}
+                disabled={disabled}
+                rows={3}
+                onBlur={() => {
+                  fixQuotes(field.value, field.onChange)
+                  field.onBlur()
+                }}
+              />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -163,6 +180,13 @@ export function CustomerFields({
       />
     </div>
   )
+}
+
+/** Выход из поля: парные кавычки превращаем в «ёлочки». */
+function fixQuotes(value: unknown, onChange: (value: string) => void) {
+  if (typeof value !== 'string') return
+  const next = normalizeQuotes(value)
+  if (next !== value) onChange(next)
 }
 
 function TextField({
@@ -204,6 +228,12 @@ function TextField({
               autoComplete={autoComplete}
               placeholder={placeholder}
               onChange={(event) => field.onChange(format ? format(event.target.value) : event.target.value)}
+              onBlur={() => {
+                if (name === 'contactName' || name === 'city') {
+                  fixQuotes(field.value, field.onChange)
+                }
+                field.onBlur()
+              }}
             />
           </FormControl>
           <FormMessage />

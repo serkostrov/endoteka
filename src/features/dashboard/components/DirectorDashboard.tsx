@@ -180,7 +180,7 @@ function FunnelSection({ data }: { data: DirectorDashboardData }) {
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-base font-semibold">Воронка ремонта</h2>
-        <span className="text-[13px] text-muted-foreground">всего: {totals.join(' · ')}</span>
+        <span className="text-[13px] text-muted-foreground">всего: {totals.join(', ')}</span>
       </div>
       {visible.map((direction) => (
         <FunnelCard key={direction.code} data={data} direction={direction} />
@@ -223,7 +223,7 @@ function RevenueChart({ data }: { data: DirectorDashboardData }) {
                       ? { height: `${height}%`, backgroundColor: isCurrent ? '#15803D' : '#CFE3D6' }
                       : undefined
                   }
-                  title={`${longMonths[monthIndex(month.month)]}: ${rub(month.total)} · ${orders(month.orders)}`}
+                  title={`${longMonths[monthIndex(month.month)]}: ${rub(month.total)}, ${orders(month.orders)}`}
                 />
               </div>
               <span className="text-xs text-muted-foreground">{shortMonths[monthIndex(month.month)]}</span>

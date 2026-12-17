@@ -207,7 +207,8 @@ const JOURNAL_MONEY_AMOUNT_RE =
  * Свободный текст («… рублей 00 копеек») не трогаем.
  */
 export function formatJournalSummary(summary: string): string {
-  const text = summary.trim()
+  // Старые записи в базе хранят точки-разделители — показываем запятую.
+  const text = summary.trim().replace(/\s+·\s+/g, ', ')
   if (!text) {
     return text
   }

@@ -191,7 +191,7 @@ export async function listInventoryItemCompatibleTypes(itemId: string): Promise<
     name: row.name,
     setCode: row.set_code,
     setName: row.set_name,
-    pathLabel: row.path_label,
+    pathLabel: row.path_label.replace(/\s*·\s*/g, ' '),
     coverUrl: row.cover_file_path ? (signedByPath.get(row.cover_file_path) ?? null) : null,
     sortOrder: row.sort_order,
   }))

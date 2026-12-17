@@ -177,7 +177,7 @@ function OrderPreviewRow({ order }: { order: DashboardOrderPreview }) {
             {order.number}
           </span>
           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-            {[order.customerName || null, order.responsibleName || null].filter(Boolean).join(' · ') ||
+            {[order.customerName || null, order.responsibleName || null].filter(Boolean).join(', ') ||
               'Без клиента'}
           </span>
         </span>
@@ -220,7 +220,7 @@ function TaskPreviewRow({ task }: { task: DashboardTaskPreview }) {
           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
             {[task.orderNumber, task.dueDate ? formatTaskDueDate(task.dueDate) : null]
               .filter(Boolean)
-              .join(' · ') || 'Без срока'}
+              .join(', ') || 'Без срока'}
           </span>
         </span>
         {overdue ? <StatusBadge tone="danger">Просрочена</StatusBadge> : null}

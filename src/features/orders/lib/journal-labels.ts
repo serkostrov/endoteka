@@ -33,6 +33,15 @@ export function orderJournalEventTypeLabel(eventType: string, summary = '') {
   if (eventType === 'service_added' || eventType === 'service_removed' || eventType === 'service_updated') {
     return 'Услуга'
   }
+  if (eventType === 'repair_choice') {
+    return 'Согласование'
+  }
+  if (eventType === 'recommended_updated') {
+    return 'Рекомендованный ремонт'
+  }
+  if (eventType.startsWith('doc_')) {
+    return 'Файлы'
+  }
   if (eventType === 'responsible_assigned') {
     return 'Назначение'
   }

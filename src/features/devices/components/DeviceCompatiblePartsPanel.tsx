@@ -146,7 +146,7 @@ export function DeviceCompatiblePartsPanel({
 
   return (
     <SectionCard
-      title={detailed && parts.length > 0 ? `Запасные части · ${parts.length}` : 'Запасные части'}
+      title={detailed && parts.length > 0 ? `Запасные части (${parts.length})` : 'Запасные части'}
       description={detailed ? undefined : 'Запчасти из номенклатуры. Группы общие для всех приборов.'}
       actions={
         <>
@@ -345,10 +345,9 @@ function CompatiblePartGroupCard({
       >
         <div className="flex min-w-0 items-center gap-2">
           <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: group.color }} />
-          <h3 className={cn('truncate font-semibold tracking-tight', detailed ? 'text-[13.5px]' : 'text-xs')}>{group.name}</h3>
-          <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-            {parts.length}
-          </span>
+          <h3 className={cn('truncate font-semibold tracking-tight', detailed ? 'text-[13.5px]' : 'text-xs')}>
+            {group.name} ({parts.length})
+          </h3>
         </div>
         {onAdd ? (
           <Button

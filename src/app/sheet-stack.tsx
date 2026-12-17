@@ -40,6 +40,10 @@ const DeviceDetailSheet = lazySheet(async () => {
   const mod = await import('@/features/devices/components/DeviceDetailScreen')
   return { default: mod.DeviceDetailSheet }
 })
+const DeviceModelSheet = lazySheet(async () => {
+  const mod = await import('@/features/devices/components/DeviceModelSheet')
+  return { default: mod.DeviceModelSheet }
+})
 const InventoryItemSheet = lazySheet(async () => {
   const mod = await import('@/features/inventory/components/InventoryItemScreen')
   return { default: mod.InventoryItemSheet }
@@ -71,7 +75,9 @@ const TaskDetailSheet = lazySheet(async () => {
 
 export type EntitySheetKind =
   | 'customer'
+  | 'customer-files'
   | 'device'
+  | 'model'
   | 'item'
   | 'order'
   | 'assembly'
@@ -99,7 +105,9 @@ const SheetStackContext = createContext<SheetStackContextValue | null>(null)
 
 const KINDS = new Set<EntitySheetKind>([
   'customer',
+  'customer-files',
   'device',
+  'model',
   'item',
   'order',
   'assembly',
@@ -311,11 +319,17 @@ export function SheetStackHost() {
         return (
           <SheetLayer key={key} level={layer}>
             <Suspense fallback={null}>
+              {entry.kind === 'customer-files' ? (
+                <CustomerDetailSheet customerId={entry.id} initialTab="files" open={open} onOpenChange={onOpenChange} />
+              ) : null}
               {entry.kind === 'customer' ? (
                 <CustomerDetailSheet customerId={entry.id} open={open} onOpenChange={onOpenChange} />
               ) : null}
               {entry.kind === 'device' ? (
                 <DeviceDetailSheet deviceId={entry.id} open={open} onOpenChange={onOpenChange} />
+              ) : null}
+              {entry.kind === 'model' ? (
+                <DeviceModelSheet modelId={entry.id} open={open} onOpenChange={onOpenChange} />
               ) : null}
               {entry.kind === 'item' ? (
                 <InventoryItemSheet itemId={entry.id} open={open} onOpenChange={onOpenChange} />

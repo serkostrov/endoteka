@@ -42,6 +42,8 @@ import { getErrorMessage } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
 import { formatDate, formatDateTime } from '@/lib/utils/date'
 import { cn } from '@/lib/utils'
+import { DeviceDocsPanel } from '@/features/devices/components/DeviceDocsPanel'
+import { useDeviceDocs } from '@/features/devices/hooks/use-device-docs'
 import type { DynamicFieldValueData } from '@/features/dynamic-fields/services/fields-service'
 
 import { CustomerLinksSection } from './CustomerLinksSection'
@@ -50,19 +52,23 @@ import { PersonDetailsSection, PersonWorkLine } from './CustomerPersonSections'
 import { customerKindLabel, customerFormSchema, nameLabel, type CustomerFormValues } from '../schemas'
 import { useCustomerCard, useDeleteCustomer, useUpdateCustomer } from '../hooks/use-customers'
 import type { Customer, CustomerDevice, CustomerHistoryEvent, CustomerOrder, CustomerReceipt } from '../services/customers-service'
+import { normalizeQuotes } from '@/lib/utils/quotes'
 
-type CustomerTab = 'card' | 'devices' | 'orders' | 'receipts' | 'history'
+export type CustomerTab = 'card' | 'files' | 'devices' | 'orders' | 'receipts' | 'history'
 
 export function CustomerDetailSheet({
   customerId,
   open,
   onOpenChange,
+  initialTab = 'card',
 }: {
   customerId: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Сохранено для совместимости: правка по клику, без режима редактирования. */
   initialEditing?: boolean
+  /** Какую вкладку открыть сразу (например, «Файлы» из задачи). */
+  initialTab?: CustomerTab
 }) {
   const presence = useSheetExitPresence(open, customerId)
   return (
@@ -71,6 +77,7 @@ export function CustomerDetailSheet({
         <CustomerDetailSheetContent
           key={presence.id}
           customerId={presence.id}
+          initialTab={initialTab}
           onClose={() => onOpenChange(false)}
         />
       ) : null}
@@ -80,9 +87,11 @@ export function CustomerDetailSheet({
 
 function CustomerDetailSheetContent({
   customerId,
+  initialTab,
   onClose,
 }: {
   customerId: string
+  initialTab: CustomerTab
   onClose: () => void
 }) {
   const cardQuery = useCustomerCard(customerId)
@@ -90,7 +99,7 @@ function CustomerDetailSheetContent({
   const canDelete = useHasPermission(Permission.CustomersDelete)
   const remove = useDeleteCustomer()
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [tab, setTab] = useState<CustomerTab>('card')
+  const [tab, setTab] = useState<CustomerTab>(initialTab)
   const customer = cardQuery.data?.customer
 
   async function handleDelete() {
@@ -187,8 +196,12 @@ function CustomerCardBody({
   const setTab = onTabChange ?? setTabLocal
   const showReceipts = receipts.length > 0
   const isPerson = customer.kind === CustomerKind.Individual
+  // Карточку из заказа может открыть и тот, кому раздел «Контакты» недоступен: файлы ему не показываем.
+  const canReadFiles = useHasPermission(Permission.CustomersRead)
+  const filesQuery = useDeviceDocs('customer', canReadFiles ? customer.id : null)
   const tabItems = [
     { id: 'card' as const, label: 'Карточка' },
+    ...(canReadFiles ? [{ id: 'files' as const, label: 'Файлы', count: filesQuery.data?.files.length }] : []),
     { id: 'devices' as const, label: 'Приборы', count: devices.length },
     { id: 'orders' as const, label: 'Заказы', count: orders.length },
     ...(showReceipts ? [{ id: 'receipts' as const, label: 'Поставки', count: receipts.length }] : []),
@@ -210,7 +223,7 @@ function CustomerCardBody({
           {layout === 'page' ? (
             <PageHeader
               title={customer.name}
-              description={`${customerKindLabel(customer.kind)} · обновлён ${formatDateTime(customer.updatedAt)}`}
+              description={`${customerKindLabel(customer.kind)}, обновлён ${formatDateTime(customer.updatedAt)}`}
             />
           ) : (
             <div className="flex items-center gap-3.5">
@@ -219,7 +232,7 @@ function CustomerCardBody({
                 <h2 className="text-lg font-semibold tracking-tight">{customer.name}</h2>
                 {isPerson ? <PersonWorkLine customerId={customer.id} /> : <OrgDirectorLine customerId={customer.id} />}
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {customerKindLabel(customer.kind)} · обновлён {formatDateTime(customer.updatedAt)}
+                  {customerKindLabel(customer.kind)}, обновлён {formatDateTime(customer.updatedAt)}
                 </p>
               </div>
             </div>
@@ -249,6 +262,17 @@ function CustomerCardBody({
         </div>
       </KeepAliveTab>
 
+      {canReadFiles ? (
+        <KeepAliveTab active={tab === 'files'}>
+          <DeviceDocsPanel
+            scope="customer"
+            itemId={customer.id}
+            name={customer.name}
+            active={tab === 'files'}
+            className="lg:h-[calc(100dvh-11.5rem)]"
+          />
+        </KeepAliveTab>
+      ) : null}
       <KeepAliveTab active={tab === 'devices'}>
         <CustomerDevicesSection devices={devices} />
       </KeepAliveTab>
@@ -334,7 +358,7 @@ function CustomerHistorySection({ history }: { history: CustomerHistoryEvent[] }
               <p className="text-sm font-medium">{event.summary}</p>
               <p className="text-xs text-muted-foreground">
                 {formatDateTime(event.createdAt)}
-                {event.actorName ? ` · ${event.actorName}` : ''}
+                {event.actorName ? `, ${event.actorName}` : ''}
               </p>
             </li>
           ))}
@@ -474,6 +498,11 @@ function CustomerEditableCard({
           <FormControl>
             <InlineTextInput
               {...field}
+              onBlur={() => {
+                const fixed = normalizeQuotes(field.value)
+                if (fixed !== field.value) field.onChange(fixed)
+                field.onBlur()
+              }}
               fit="fill"
               aria-label={nameLabel(kind)}
               placeholder={nameLabel(kind)}
@@ -492,7 +521,7 @@ function CustomerEditableCard({
         {layout === 'page' ? (
           <PageHeader
             title={titleField}
-            description={`${customerKindLabel(kind)} · обновлён ${formatDateTime(customer.updatedAt)}`}
+            description={`${customerKindLabel(kind)}, обновлён ${formatDateTime(customer.updatedAt)}`}
           />
         ) : (
           <div className="flex items-center gap-3.5">
@@ -501,7 +530,7 @@ function CustomerEditableCard({
               {titleField}
               {isPerson ? <PersonWorkLine customerId={customer.id} /> : <OrgDirectorLine customerId={customer.id} />}
               <p className="text-sm text-muted-foreground">
-                {customerKindLabel(kind)} · обновлён {formatDateTime(customer.updatedAt)}
+                {customerKindLabel(kind)}, обновлён {formatDateTime(customer.updatedAt)}
               </p>
             </div>
           </div>

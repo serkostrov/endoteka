@@ -35,9 +35,11 @@ import { useDynamicFieldValues, useDynamicFields } from '@/features/dynamic-fiel
 import { emptyFieldValue } from '@/features/dynamic-fields/schemas'
 import type { DynamicFieldValueData } from '@/features/dynamic-fields/services/fields-service'
 import { DeviceCompatiblePartsPanel } from '@/features/devices/components/DeviceCompatiblePartsPanel'
+import { DeviceDocsPanel } from './DeviceDocsPanel'
 import { EndoscopeModelCard, type ModelDataDraft } from '@/features/devices/components/EndoscopeModelCard'
 import { ReferenceItemPhotos } from '@/features/devices/components/ReferenceItemPhotos'
 import { isFlexibleEndoscopeGroup } from '@/features/devices/classification'
+import { useDeviceDocs } from '../hooks/use-device-docs'
 import { useDeviceCompatibleParts } from '@/features/devices/hooks/use-compatible-parts'
 import { ReferenceItemDialog } from '@/features/references/components/ReferenceItemDialog'
 import {
@@ -621,10 +623,7 @@ function MillerColumn({
       <div className="flex flex-col gap-2.5 px-3 pt-3 pb-2">
         <div className="flex items-center justify-between gap-2 px-1">
           <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
-            {COLUMN_HEADINGS[title] ?? title}
-          </span>
-          <span className="rounded-full bg-[#F1F3F5] px-2 py-0.5 text-xs font-semibold text-[#495057] tabular-nums">
-            {formatInteger(items.length)}
+            {COLUMN_HEADINGS[title] ?? title} ({formatInteger(items.length)})
           </span>
         </div>
         {canUpdate ? (
@@ -672,7 +671,7 @@ function MillerColumn({
   )
 }
 
-function buildClassificationPath(
+export function buildClassificationPath(
   column: ColumnKey,
   item: ReferenceItem,
   groups: ReferenceItem[],
@@ -814,12 +813,13 @@ function TypeDetailSheetContent({
     brands,
     models,
   )
-  // Новая карточка — только у моделей гибких эндоскопов; у остальных видов прежняя.
+  // Новая карточка — у всех моделей и модификаций (17.12.2026); у групп и брендов прежняя.
   const groupName = path.find((step) => step.label === 'Группа')?.value ?? ''
-  const endoscopeCard =
-    (column === 'model' || column === 'modification') && isFlexibleEndoscopeGroup(groupName)
+  const modelCard = column === 'model' || column === 'modification'
+  const [modelTab, setModelTab] = useState<'card' | 'docs'>('card')
+  const docsQuery = useDeviceDocs('model', modelCard ? item.id : null)
   const requiresParent = Boolean(parentLabel)
-  const pathTitle = path.map((step) => step.value).join(' · ')
+  const pathTitle = path.map((step) => step.value).join(' ')
   const tabItems = useMemo(
     () => [
       { id: 'card' as const, label: 'Карточка' },
@@ -890,7 +890,7 @@ function TypeDetailSheetContent({
     return ok
   }
 
-  if (endoscopeCard) {
+  if (modelCard) {
     return (
       <SheetContent
         side="right"
@@ -909,18 +909,37 @@ function TypeDetailSheetContent({
               {path
                 .slice(0, -1)
                 .map((step) => step.value)
-                .join(' · ')}
+                .join(' ')}
             </p>
           </div>
-          <EndoscopeModelCard
-            item={item}
-            path={path}
-            parentLabel={parentLabel}
-            parentOptions={parentOptions}
-            canUpdate={canUpdate}
-            saving={save.isPending}
-            onSave={saveModelData}
+          <PageTabs
+            aria-label="Разделы карточки модели"
+            value={modelTab}
+            onChange={setModelTab}
+            items={[
+              { id: 'card', label: 'Карточка прибора' },
+              { id: 'docs', label: 'Техническая документация', count: docsQuery.data?.files.length },
+            ]}
           />
+          <KeepAliveTab active={modelTab === 'card'}>
+            <EndoscopeModelCard
+              item={item}
+              path={path}
+              parentLabel={parentLabel}
+              parentOptions={parentOptions}
+              canUpdate={canUpdate}
+              saving={save.isPending}
+              onSave={saveModelData}
+              hideEmptyFields={!isFlexibleEndoscopeGroup(groupName)}
+            />
+          </KeepAliveTab>
+          <KeepAliveTab active={modelTab === 'docs'}>
+            <DeviceDocsPanel
+              itemId={item.id}
+              name={path.find((step) => step.label === 'Модель')?.value ?? item.name}
+              active={modelTab === 'docs'}
+            />
+          </KeepAliveTab>
         </div>
       </SheetContent>
     )

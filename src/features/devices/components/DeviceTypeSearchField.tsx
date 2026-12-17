@@ -16,6 +16,8 @@ export type DeviceTypePick = {
   setCode: string
   setName: string
   pathLabel: string
+  /** Группа, бренд и модель над модификацией. */
+  parentLabel?: string
   groupId: string
   groupName: string
   brandId: string
@@ -86,7 +88,7 @@ export function DeviceTypeSearchField({
         code: model.code,
         setCode: ReferenceSetCode.DeviceModels,
         setName: SET_LABEL[ReferenceSetCode.DeviceModels] ?? 'Модель',
-        pathLabel: [groupName, brandName, model.name].filter(Boolean).join(' · '),
+        pathLabel: [groupName, brandName, model.name].filter(Boolean).join(' '),
         groupId: group?.id ?? 'none',
         groupName,
         brandId: brand?.id ?? 'none',
@@ -110,7 +112,8 @@ export function DeviceTypeSearchField({
         code: mod.code,
         setCode: ReferenceSetCode.DeviceModifications,
         setName: SET_LABEL[ReferenceSetCode.DeviceModifications] ?? 'Модификация',
-        pathLabel: [groupName, brandName, modelName, mod.name].filter(Boolean).join(' · '),
+        pathLabel: [groupName, brandName, modelName, mod.name].filter(Boolean).join(' '),
+        parentLabel: [groupName, brandName, modelName].filter(Boolean).join(' '),
         groupId: group?.id ?? 'none',
         groupName,
         brandId: brand?.id ?? 'none',
@@ -176,12 +179,10 @@ export function DeviceTypeSearchField({
               renderItem={(row) => {
                 const subtitle = [
                   row.setName,
-                  row.setCode === ReferenceSetCode.DeviceModifications
-                    ? row.pathLabel.split(' · ').slice(0, -1).join(' · ')
-                    : null,
+                  row.parentLabel,
                 ]
                   .filter(Boolean)
-                  .join(' · ')
+                  .join(', ')
                 return (
                   <FolderTreeItemButton
                     depth={2}

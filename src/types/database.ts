@@ -738,7 +738,7 @@ type Row = {
   order_assembly_attachments: {
     id: string
     order_id: string
-    kind: 'photo' | 'pdf' | 'url'
+    kind: 'photo' | 'pdf' | 'url' | 'file'
     file_path: string | null
     file_name: string | null
     mime_type: string | null
@@ -2064,6 +2064,71 @@ export type Database = {
         Args: { p_customer_id: string; p_data: Json }
         Returns: undefined
       }
+      get_order_recommended: { Args: { p_order_id: string }; Returns: Json }
+      add_order_recommended_line: { Args: { p_order_id: string; p_data: Json }; Returns: string }
+      update_order_recommended_line: {
+        Args: { p_line_id: string; p_quantity: number; p_unit_price: number }
+        Returns: undefined
+      }
+      remove_order_recommended_line: { Args: { p_line_id: string }; Returns: undefined }
+      write_off_order_recommended_line: { Args: { p_line_id: string }; Returns: undefined }
+      set_order_repair_choice: {
+        Args: { p_order_id: string; p_approved: boolean; p_confirmed: boolean }
+        Returns: undefined
+      }
+      orders_need_repair_choice: { Args: { p_order_ids: string[]; p_status_id: string }; Returns: Json }
+      get_device_docs: { Args: { p_item_id: string }; Returns: Json }
+      create_device_doc_folder: {
+        Args: { p_item_id: string; p_parent_id: string | null; p_name: string }
+        Returns: string
+      }
+      rename_device_doc_folder: { Args: { p_folder_id: string; p_name: string }; Returns: undefined }
+      delete_device_doc_folder: { Args: { p_folder_id: string }; Returns: string[] }
+      register_device_doc_file: {
+        Args: {
+          p_item_id: string
+          p_folder_id: string | null
+          p_name: string
+          p_path: string
+          p_mime: string
+          p_size: number
+        }
+        Returns: string
+      }
+      rename_device_doc_file: { Args: { p_file_id: string; p_name: string }; Returns: undefined }
+      move_device_doc_file: { Args: { p_file_id: string; p_folder_id: string | null }; Returns: undefined }
+      delete_device_doc_file: { Args: { p_file_id: string }; Returns: string }
+      add_device_doc_comment: { Args: { p_item_id: string; p_text: string }; Returns: string }
+      set_device_doc_comment_deleted: { Args: { p_event_id: string; p_deleted: boolean }; Returns: undefined }
+      link_device_doc_task: { Args: { p_item_id: string; p_task_id: string }; Returns: undefined }
+      get_customer_docs: { Args: { p_item_id: string }; Returns: Json }
+      create_customer_doc_folder: {
+        Args: { p_item_id: string; p_parent_id: string | null; p_name: string }
+        Returns: string
+      }
+      rename_customer_doc_folder: { Args: { p_folder_id: string; p_name: string }; Returns: undefined }
+      delete_customer_doc_folder: { Args: { p_folder_id: string }; Returns: string[] }
+      register_customer_doc_file: {
+        Args: {
+          p_item_id: string
+          p_folder_id: string | null
+          p_name: string
+          p_path: string
+          p_mime: string
+          p_size: number
+        }
+        Returns: string
+      }
+      rename_customer_doc_file: { Args: { p_file_id: string; p_name: string }; Returns: undefined }
+      move_customer_doc_file: { Args: { p_file_id: string; p_folder_id: string | null }; Returns: undefined }
+      delete_customer_doc_file: { Args: { p_file_id: string }; Returns: string }
+      add_customer_doc_comment: { Args: { p_item_id: string; p_text: string }; Returns: string }
+      set_customer_doc_comment_deleted: { Args: { p_event_id: string; p_deleted: boolean }; Returns: undefined }
+      link_customer_doc_task: { Args: { p_item_id: string; p_task_id: string }; Returns: undefined }
+      list_task_customers: {
+        Args: { p_task_ids: string[] }
+        Returns: { task_id: string; customer_id: string; customer_name: string }[]
+      }
       save_customer_link: {
         Args: { p_person_id: string; p_org_id: string; p_role: string }
         Returns: undefined
@@ -2946,6 +3011,26 @@ export type Database = {
       set_task_orders: {
         Args: { p_task_id: string; p_order_ids: string[] }
         Returns: undefined
+      }
+      list_task_files: {
+        Args: { p_task_id: string }
+        Returns: {
+          id: string
+          name: string
+          file_path: string
+          file_size: number
+          created_by_name: string
+          created_at: string
+        }[]
+      }
+      register_task_file: {
+        Args: { p_task_id: string; p_name: string; p_path: string; p_mime: string; p_size: number }
+        Returns: string
+      }
+      delete_task_file: { Args: { p_file_id: string }; Returns: string }
+      list_task_models: {
+        Args: { p_task_ids: string[] }
+        Returns: { task_id: string; model_id: string; model_name: string }[]
       }
       list_task_orders: {
         Args: { p_task_ids: string[] }

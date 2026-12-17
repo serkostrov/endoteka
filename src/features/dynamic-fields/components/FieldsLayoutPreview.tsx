@@ -189,7 +189,7 @@ export function FieldsLayoutPreview({
             {resizing ? (
               <span className="bg-background/90 text-muted-foreground absolute top-1.5 right-2 z-10 rounded px-1 text-[10px] tabular-nums">
                 {allowHeight
-                  ? `${fieldLayoutWidthLabels[layout.width]} · ${fieldLayoutHeightLabels[layout.height]}`
+                  ? `${fieldLayoutWidthLabels[layout.width]}, ${fieldLayoutHeightLabels[layout.height]}`
                   : fieldLayoutWidthLabels[layout.width]}
               </span>
             ) : null}

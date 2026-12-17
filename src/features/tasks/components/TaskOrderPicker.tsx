@@ -52,7 +52,7 @@ export function TaskOrdersPicker({ orders, onChange }: TaskOrdersPickerProps) {
             <li key={order.id} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
               <span className="min-w-0 flex-1 truncate text-sm">
                 <span className="font-semibold">{order.number}</span>
-                {order.customerName ? <span className="text-muted-foreground"> · {order.customerName}</span> : null}
+                {order.customerName ? <span className="text-muted-foreground">, {order.customerName}</span> : null}
               </span>
               <button
                 type="button"

@@ -44,7 +44,7 @@ export function ItemHistorySection({ movements }: { movements: InventoryMovement
                   <div className="min-w-0">
                     <ActionLink row={row} />
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {row.actorName || '—'} · {formatDateTime(row.createdAt)}
+                      {row.actorName || '—'}, {formatDateTime(row.createdAt)}
                     </p>
                   </div>
                   <p
@@ -169,13 +169,13 @@ function HistoryDescription({ row }: { row: InventoryMovement }) {
     if (row.quantity < 0) {
       return (
         <p className="text-sm leading-snug break-words text-muted-foreground">
-          Со склада · Добавлено в заказ клиенту{party ? <> {bold(party)}</> : null}
+          Со склада, добавлено в заказ клиенту{party ? <> {bold(party)}</> : null}
         </p>
       )
     }
     return (
       <p className="text-sm leading-snug break-words text-muted-foreground">
-        Возврат на склад из заказа{party ? <> · {bold(party)}</> : null}
+        Возврат на склад из заказа{party ? <>, {bold(party)}</> : null}
       </p>
     )
   }
@@ -183,7 +183,7 @@ function HistoryDescription({ row }: { row: InventoryMovement }) {
   if (row.referenceType === 'sale') {
     return (
       <p className="text-sm leading-snug break-words text-muted-foreground">
-        Со склада · Продажа{party ? <> клиенту {bold(party)}</> : null}
+        Со склада, продажа{party ? <> клиенту {bold(party)}</> : null}
       </p>
     )
   }
@@ -206,7 +206,7 @@ function HistoryDescription({ row }: { row: InventoryMovement }) {
   if (row.referenceType === 'inventory_write_off') {
     return (
       <p className="text-sm leading-snug break-words text-muted-foreground">
-        {row.quantity > 0 ? 'Возврат на склад · ' : 'Списание со склада · '}
+        {row.quantity > 0 ? 'Возврат на склад: ' : 'Списание со склада: '}
         {party ? bold(party) : 'без причины'}
       </p>
     )
@@ -216,7 +216,7 @@ function HistoryDescription({ row }: { row: InventoryMovement }) {
     return (
       <p className="text-sm leading-snug break-words text-muted-foreground">
         {row.referenceType === 'inventory_count' ? 'Пересчёт склада' : 'Корректировка остатка'}
-        {party ? <> · {bold(party)}</> : null}
+        {party ? <>: {bold(party)}</> : null}
       </p>
     )
   }
@@ -268,9 +268,9 @@ function documentFallback(row: InventoryMovement): string {
 function descriptionFallback(row: InventoryMovement): string {
   switch (row.referenceType) {
     case 'order':
-      return row.quantity < 0 ? 'Со склада · Добавлено в заказ клиенту' : 'Возврат на склад из заказа'
+      return row.quantity < 0 ? 'Со склада, добавлено в заказ клиенту' : 'Возврат на склад из заказа'
     case 'sale':
-      return 'Со склада · Продажа клиенту'
+      return 'Со склада, продажа клиенту'
     case 'receipt':
       return row.movementType === 'shortage_cover'
         ? 'Покрытие недостачи от поставщика'

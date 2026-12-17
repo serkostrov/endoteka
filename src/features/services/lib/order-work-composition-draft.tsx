@@ -31,6 +31,7 @@ import type {
   DynamicFieldDefinition,
   DynamicFieldValueData,
 } from '@/features/dynamic-fields/services/fields-service'
+import { useRecommendedTotal } from '@/features/orders/hooks/use-recommended'
 import { useRegisterOrderCardSave } from '@/features/orders/lib/order-card-save-context'
 import { useSheetDirty } from '@/components/ui/sheet'
 import { FieldEntity } from '@/lib/constants/fields'
@@ -106,7 +107,7 @@ type OrderWorkCompositionDraftContextValue = {
   bindFields: (fields: DynamicFieldDefinition[], serverValues: Record<string, DynamicFieldValueData>) => void
 }
 
-const OrderWorkCompositionDraftContext = createContext<OrderWorkCompositionDraftContextValue | null>(null)
+export const OrderWorkCompositionDraftContext = createContext<OrderWorkCompositionDraftContextValue | null>(null)
 
 function mapServerLines(
   parts: OrderInventoryUsage[],
@@ -177,6 +178,8 @@ export function OrderWorkCompositionProvider({
   const queryClient = useQueryClient()
   const partsQuery = useOrderInventoryUsage(orderId)
   const servicesQuery = useOrderServiceLines(orderId)
+  // Согласованный рекомендованный ремонт входит в сумму заказа.
+  const { added: recommendedTotal } = useRecommendedTotal(orderId)
   const [lineDraft, setLineDraft] = useState<WorkDraftLine[] | null>(null)
   const [fieldDraft, setFieldDraft] = useState<Record<string, DynamicFieldValueData> | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -620,8 +623,8 @@ export function OrderWorkCompositionProvider({
       if (linesDirty && Math.round(previousTotal * 100) !== Math.round(nextTotal * 100)) {
         const { error: totalError } = await getSupabase().rpc('log_order_total_change', {
           target_order_id: orderId,
-          old_total: previousTotal,
-          new_total: nextTotal,
+          old_total: previousTotal + recommendedTotal,
+          new_total: nextTotal + recommendedTotal,
         })
         if (totalError) {
           throw totalError
@@ -655,6 +658,7 @@ export function OrderWorkCompositionProvider({
     linesDirty,
     orderId,
     queryClient,
+    recommendedTotal,
     serverLines,
     visibleLines,
   ])

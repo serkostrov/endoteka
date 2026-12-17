@@ -1,8 +1,10 @@
 import { isTaskPriority, type TaskPriority } from '@/lib/constants/tasks'
 import { toAppError } from '@/lib/errors'
-import { formatDate, formatDateTime, toDate, toLocalDateTimeValue } from '@/lib/utils/date'
+import { formatDate, formatDateTime, localDateTimeToIso, toDate, toLocalDateTimeValue } from '@/lib/utils/date'
 import { getSupabase } from '@/lib/supabase/client'
 import type { Json } from '@/types/database'
+
+import { listTaskFilePaths, removeStoredTaskFiles } from './task-files-service'
 
 export type TaskContext = 'order' | 'assembly'
 
@@ -11,6 +13,19 @@ export type TaskOrderRef = {
   id: string
   number: string
   customerName: string
+}
+
+/** Откуда поставлена задача: техническая документация модели или файлы контакта. */
+export type TaskDocsRef = { sheet: 'model' | 'customer-files'; id: string; name: string }
+
+export const taskDocsTitle: Record<TaskDocsRef['sheet'], string> = {
+  model: 'Техническая документация',
+  'customer-files': 'Файлы контакта',
+}
+
+/** Коротко, для строки списка: «Документация Olympus GIF-H180», «Файлы ООО «Клиника»». */
+export function taskDocsLabel(docs: TaskDocsRef) {
+  return `${docs.sheet === 'model' ? 'Документация' : 'Файлы'} ${docs.name}`
 }
 
 export type TaskListItem = {
@@ -27,6 +42,7 @@ export type TaskListItem = {
   orderNumber: string
   customerName: string
   orders: TaskOrderRef[]
+  docs: TaskDocsRef | null
   context: TaskContext
   createdBy: string | null
   createdByName: string
@@ -127,7 +143,7 @@ function mapListItem(row: {
   created_by_name: string
   created_at: string
   completed_at: string | null
-}, linked: TaskOrderRef[]): TaskListItem {
+}, linked: TaskOrderRef[], docs: TaskDocsRef | null): TaskListItem {
   const main = linked[0]
   return {
     id: row.id,
@@ -142,6 +158,7 @@ function mapListItem(row: {
     orderNumber: main?.number ?? row.order_number,
     customerName: main?.customerName ?? row.customer_name ?? '',
     orders: linked,
+    docs,
     context: mapContext(row.context),
     createdBy: row.created_by,
     createdByName: row.created_by_name,
@@ -150,7 +167,7 @@ function mapListItem(row: {
   }
 }
 
-function mapTask(row: Record<string, Json | undefined>): Task {
+function mapTask(row: Record<string, Json | undefined>, docs: TaskDocsRef | null): Task {
   const orders = mapOrderRefs(row.orders)
   const main = orders[0]
   return {
@@ -166,6 +183,7 @@ function mapTask(row: Record<string, Json | undefined>): Task {
     orderNumber: main?.number ?? asString(row.order_number),
     customerName: main?.customerName ?? asString(row.customer_name),
     orders,
+    docs,
     context: mapContext(asString(row.context, 'order')),
     createdBy: typeof row.created_by === 'string' ? row.created_by : null,
     createdByName: asString(row.created_by_name),
@@ -193,9 +211,10 @@ export async function listTasks(filters: TaskListFilters) {
   }
 
   const rows = data ?? []
-  const ordersByTask = await listTaskOrders(rows.map((row) => row.id))
+  const ids = rows.map((row) => row.id)
+  const [ordersByTask, docsByTask] = await Promise.all([listTaskOrders(ids), listTaskDocs(ids)])
   return {
-    items: rows.map((row) => mapListItem(row, ordersByTask.get(row.id) ?? [])),
+    items: rows.map((row) => mapListItem(row, ordersByTask.get(row.id) ?? [], docsByTask.get(row.id) ?? null)),
     total: Number(rows[0]?.total_count ?? 0),
   }
 }
@@ -211,10 +230,35 @@ async function listTaskOrders(taskIds: string[]): Promise<Map<string, TaskOrderR
   return new Map((data ?? []).map((row) => [row.task_id, mapOrderRefs(row.orders)]))
 }
 
+async function listTaskDocs(taskIds: string[]): Promise<Map<string, TaskDocsRef>> {
+  if (taskIds.length === 0) {
+    return new Map()
+  }
+  const supabase = getSupabase()
+  const [models, customers] = await Promise.all([
+    supabase.rpc('list_task_models', { p_task_ids: taskIds }),
+    supabase.rpc('list_task_customers', { p_task_ids: taskIds }),
+  ])
+  if (models.error || customers.error) {
+    // Это только подпись: из-за неё список задач пропадать не должен.
+    console.warn('Не удалось загрузить, к чему относятся задачи.', models.error ?? customers.error)
+  }
+  return new Map<string, TaskDocsRef>([
+    ...(models.data ?? []).map(
+      (row) => [row.task_id, { sheet: 'model', id: row.model_id, name: row.model_name }] as [string, TaskDocsRef],
+    ),
+    ...(customers.data ?? []).map(
+      (row) =>
+        [row.task_id, { sheet: 'customer-files', id: row.customer_id, name: row.customer_name }] as [string, TaskDocsRef],
+    ),
+  ])
+}
+
 export async function getTask(id: string): Promise<Task> {
-  const { data, error } = await getSupabase().rpc('get_task', {
-    target_task_id: id,
-  })
+  const [{ data, error }, docs] = await Promise.all([
+    getSupabase().rpc('get_task', { target_task_id: id }),
+    listTaskDocs([id]),
+  ])
 
   if (error) {
     throw toAppError(error, 'Не удалось загрузить задачу.')
@@ -225,7 +269,7 @@ export async function getTask(id: string): Promise<Task> {
     throw toAppError(new Error('Задача не найдена.'), 'Задача не найдена.')
   }
 
-  return mapTask(row)
+  return mapTask(row, docs.get(id) ?? null)
 }
 
 export async function countOpenTasks(): Promise<number> {
@@ -294,7 +338,22 @@ export async function setTaskOrders(id: string, orderIds: string[]): Promise<voi
   }
 }
 
+/** Изменить одно поле: остальные берём свежими с сервера, чтобы не затереть чужую правку. */
+export async function patchTask(id: string, patch: Partial<UpdateTaskInput>): Promise<void> {
+  const task = await getTask(id)
+  await updateTask(id, {
+    title: task.title,
+    body: task.body,
+    assigneeId: task.assigneeId,
+    dueDate: task.dueDate ? localDateTimeToIso(task.dueDate) : null,
+    priority: task.priority,
+    ...patch,
+  })
+}
+
 export async function deleteTask(id: string): Promise<void> {
+  // Без списка файлов задачу всё равно удаляем: файлы просто останутся в хранилище.
+  const filePaths = await listTaskFilePaths(id).catch(() => [])
   const { error } = await getSupabase().rpc('delete_task', {
     target_task_id: id,
   })
@@ -302,6 +361,7 @@ export async function deleteTask(id: string): Promise<void> {
   if (error) {
     throw toAppError(error, 'Не удалось удалить задачу.')
   }
+  await removeStoredTaskFiles(filePaths)
 }
 
 export async function setTaskCompleted(id: string, completed: boolean): Promise<void> {
@@ -372,11 +432,11 @@ export function taskDueHint(dueDate: string | null, completed: boolean) {
   }
 
   if (isTaskOverdue(dueDate, false)) {
-    return { label: `${label} · просрочено`, tone: 'danger' as const }
+    return { label: `${label}, просрочено`, tone: 'danger' as const }
   }
 
   if (days === 0) {
-    return { label: `${label} · сегодня`, tone: 'warning' as const }
+    return { label: `${label}, сегодня`, tone: 'warning' as const }
   }
 
   return { label, tone: 'muted' as const }

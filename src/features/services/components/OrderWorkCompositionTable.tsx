@@ -37,6 +37,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useHasPermission } from '@/features/auth'
 import { useOrderRights } from '@/features/orders/hooks/use-order-rights'
 import { useOrder } from '@/features/orders/hooks/use-orders'
+import { useRecommendedTotal } from '@/features/orders/hooks/use-recommended'
 import {
   DynamicFieldRenderer,
   DynamicFieldValue,
@@ -55,6 +56,7 @@ import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
 import { OrderProfitLine, OrderProfitRow } from './OrderProfitPanel'
+import { OrderRecommendedSection, WorkColumns } from './OrderRecommendedSection'
 import { ServiceTemplateSheet } from './ServiceTemplateSheet'
 import { useOrderServiceLines } from '../hooks/use-services'
 import {
@@ -98,6 +100,8 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
   const canUpdateServices = rights.canEditWork
   const canOpenItems = useHasPermission(Permission.InventoryRead)
   const workDraft = useOrderWorkCompositionDraft()
+  const recommended = useRecommendedTotal(orderId)
+  const fullTotal = workDraft.total + recommended.added
   const partsQuery = useOrderInventoryUsage(orderId)
   const servicesQuery = useOrderServiceLines(orderId)
   const fieldsQuery = useDynamicFields(FieldEntity.OrderWork)
@@ -165,14 +169,7 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
             </div>
             <div className="hidden md:block">
               <Table className="min-w-[40rem] table-fixed">
-                <colgroup>
-                  <col style={{ width: '3.25rem' }} />
-                  <col />
-                  <col style={{ width: '7.5rem' }} />
-                  <col style={{ width: '6.5rem' }} />
-                  <col style={{ width: '7.5rem' }} />
-                  <col style={{ width: '2rem' }} />
-                </colgroup>
+                <WorkColumns />
                 <TableHeader>
                   <TableRow className="border-b hover:bg-transparent">
                     <TableHead className={cn(cellPad, 'h-8')} aria-hidden />
@@ -214,11 +211,9 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
                       onOpenCustomService={(line) => setCustomService(line)}
                     />
                   ))}
-                  <OrderProfitRow orderId={orderId} total={workDraft.total} cellPad={cellPad} />
                 </TableBody>
               </Table>
             </div>
-            <OrderProfitLine orderId={orderId} total={workDraft.total} />
           </>
         ) : (
           <EmptyState
@@ -227,6 +222,25 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
             className="border-dashed bg-muted/20 py-10"
           />
         )}
+
+        <div className={cn(hasLines && '-mt-4')}>
+          <OrderRecommendedSection
+            orderId={orderId}
+            firstNumber={workDraft.visibleLines.length + 1}
+            onOpenItem={(itemId) => (canOpenItems ? setOpenedItemId(itemId) : undefined)}
+          />
+          {hasLines || recommended.hasLines ? (
+            <>
+              <Table className="hidden min-w-[40rem] table-fixed md:table">
+                <WorkColumns />
+                <TableBody>
+                  <OrderProfitRow orderId={orderId} total={fullTotal} cellPad={cellPad} />
+                </TableBody>
+              </Table>
+              <OrderProfitLine orderId={orderId} total={fullTotal} />
+            </>
+          ) : null}
+        </div>
 
         {hasFields ? (
           <WorkCompositionFields

@@ -1,3 +1,4 @@
+import { resolveOrderUploadMime } from '@/features/orders/services/orders-service'
 import { toAppError } from '@/lib/errors'
 import { getSupabase } from '@/lib/supabase/client'
 import type { Json, OrderAssemblyAttachmentRow } from '@/types/database'
@@ -5,14 +6,6 @@ import type { Json, OrderAssemblyAttachmentRow } from '@/types/database'
 import { calcCompletenessPct } from '../lib/completeness'
 
 export const ASSEMBLY_ATTACHMENTS_BUCKET = 'order-assembly-attachments'
-export const ASSEMBLY_FILE_ACCEPT = 'image/jpeg,image/png,image/webp,image/jpg,application/pdf'
-export const ASSEMBLY_FILE_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/jpg',
-  'application/pdf',
-] as const
 export const ASSEMBLY_FILE_MAX_BYTES = 5_368_709_120
 
 export type AssemblyTab = 'active' | 'done'
@@ -79,7 +72,7 @@ export type AssemblyJournalEvent = {
 export type AssemblyAttachment = {
   id: string
   orderId: string
-  kind: 'photo' | 'pdf' | 'url'
+  kind: 'photo' | 'pdf' | 'file' | 'url'
   filePath: string | null
   fileName: string | null
   mimeType: string | null
@@ -407,42 +400,16 @@ export async function addAssemblyAttachmentUrl(orderId: string, url: string, cap
   }
 }
 
-function resolveUploadMime(file: File): string {
-  const type = file.type.trim().toLowerCase()
-  if ((ASSEMBLY_FILE_MIME_TYPES as readonly string[]).includes(type)) {
-    return type === 'image/jpg' ? 'image/jpeg' : type
-  }
-
-  const name = file.name.trim().toLowerCase()
-  if (name.endsWith('.jpg') || name.endsWith('.jpeg')) {
-    return 'image/jpeg'
-  }
-  if (name.endsWith('.png')) {
-    return 'image/png'
-  }
-  if (name.endsWith('.webp')) {
-    return 'image/webp'
-  }
-  if (name.endsWith('.pdf')) {
-    return 'application/pdf'
-  }
-
-  throw toAppError(
-    { message: 'Можно загрузить только фото или PDF.' },
-    'Можно загрузить только фото или PDF.',
-  )
-}
-
 export function validateAssemblyUploadFile(file: File): void {
   if (file.size > ASSEMBLY_FILE_MAX_BYTES) {
     throw toAppError({ message: 'Файл слишком большой.' }, 'Файл слишком большой.')
   }
-  resolveUploadMime(file)
+  resolveOrderUploadMime(file)
 }
 
 export async function uploadAssemblyFile(orderId: string, file: File, caption: string): Promise<void> {
   validateAssemblyUploadFile(file)
-  const mimeType = resolveUploadMime(file)
+  const mimeType = resolveOrderUploadMime(file)
   const extension = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')) : ''
   const path = `${orderId}/${crypto.randomUUID()}${extension}`
   const supabase = getSupabase()

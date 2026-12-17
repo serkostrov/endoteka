@@ -19,6 +19,7 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorState } from '@/components/shared/ErrorState'
+import { FileDropZone } from '@/components/shared/FileDropZone'
 import { ImageHoverPreview, ImageLightbox, type ImageLightboxItem } from '@/components/shared/ImageLightbox'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { PdfViewer } from '@/components/shared/PdfViewer'
@@ -60,7 +61,7 @@ import { useCanDeleteFile } from '../hooks/use-order-rights'
 import { useDeleteOrderAttachment, useOrderAttachments, useUploadOrderFile } from '../hooks/use-orders'
 import { orderJournalEventTypeLabel } from '../lib/journal-labels'
 import { JournalStatusChangeBody } from './OrderBadges'
-import { OrderJournalComposer } from './OrderJournalComposer'
+import { OrderJournalComposer, type ComposerFileRules, type OrderJournalComposerHandle } from './OrderJournalComposer'
 
 /*
  * История заказа в виде «мессенджера» (ТЗ от 11.12.2026, раздел 4).
@@ -109,6 +110,7 @@ type FeedItem =
   | { kind: 'parts'; key: string; mode: PartsMode; events: OrderJournalEvent[] }
   | { kind: 'money'; key: string; events: OrderJournalEvent[] }
   | { kind: 'change'; key: string; event: OrderJournalEvent }
+  | { kind: 'files'; key: string; events: OrderJournalEvent[] }
   | { kind: 'assembly'; key: string; event: OrderJournalEvent }
 
 function itemCategory(item: FeedItem): FeedCategory {
@@ -135,6 +137,7 @@ function itemHead(item: FeedItem): OrderJournalEvent | undefined {
       return item.head
     case 'parts':
     case 'money':
+    case 'files':
       return item.events[0]
     default:
       return item.event
@@ -151,6 +154,9 @@ const AvatarContext = createContext<AvatarDirectory>(new Map())
 
 /** Открыть PDF во встроенном просмотрщике (по id вложения). */
 const PdfOpenContext = createContext<(attachmentId: string) => void>(() => undefined)
+
+/** Своё открытие файла вместо прямой ссылки (документация модели). */
+const FileOpenContext = createContext<((item: FeedAttachment) => void) | undefined>(undefined)
 
 /** Удаление комментариев: отметки «удалено», право удалить, запрос удаления. */
 type CommentActions = {
@@ -287,6 +293,24 @@ export type FeedAttachment = {
   signedUrl?: string | null
   thumbUrl?: string | null
   createdBy?: string | null
+  /** Можно ли удалить: если не указано, решают права на файлы заказа. */
+  deletable?: boolean
+}
+
+/** Лента не заказа, а документации модели или файлов контакта: задачи и удаления комментариев приходят снаружи. */
+export type ExternalFeedSource = {
+  /** Открыть файл, который нельзя показать в окне (Word, Excel). */
+  onOpenFile: (item: FeedAttachment) => void
+  /** К чему привязываются задачи: «К файлам ООО «Клиника»». */
+  taskTarget: string
+  tasks: TaskListItem[]
+  deletions: Map<string, { name: string; at: string }>
+  deletingComment: boolean
+  onDeleteComment: (eventId: string) => Promise<void>
+  onRestoreComment: (eventId: string) => Promise<void>
+  onTaskCreated: (taskId: string) => Promise<void>
+  /** Нет — прикреплять файлы в истории нельзя. */
+  files: ComposerFileRules | null
 }
 
 export type ActivityFeedViewProps = {
@@ -306,6 +330,7 @@ export type ActivityFeedViewProps = {
   onAddNote: (text: string) => Promise<void>
   onUpload: (file: File) => Promise<void>
   onDeleteAttachment: (item: FeedAttachment) => Promise<void>
+  external?: ExternalFeedSource
 }
 
 /** Лента истории «мессенджер»: используется в заказе и в сборке. */
@@ -324,13 +349,14 @@ export function ActivityFeedView({
   onAddNote,
   onUpload,
   onDeleteAttachment,
+  external,
 }: ActivityFeedViewProps) {
   const user = useCurrentUser()
   const canWrite = useHasPermission(Permission.OrdersComment)
   // Чьи именно файлы — решает useCanDeleteFile у каждой плитки.
-  const canDelete = canWrite
+  const canDelete = canWrite || Boolean(external)
   const isDirector = hasRole(user, Role.Director)
-  const deletionsQuery = useCommentDeletions(taskContext, orderId)
+  const deletionsQuery = useCommentDeletions(taskContext, external ? undefined : orderId)
   const deleteComment = useDeleteJournalComment(taskContext, orderId)
   const restoreComment = useRestoreJournalComment(taskContext, orderId)
   const [commentToDelete, setCommentToDelete] = useState<OrderJournalEvent | null>(null)
@@ -350,8 +376,9 @@ export function ActivityFeedView({
       page: 1,
       pageSize: 100,
     },
-    canReadTasks,
+    canReadTasks && !external,
   )
+  const composerRef = useRef<OrderJournalComposerHandle>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [createTaskOpen, setCreateTaskOpen] = useState(false)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
@@ -360,8 +387,8 @@ export function ActivityFeedView({
 
   const events = useMemo(() => [...(rawEvents ?? [])].reverse(), [rawEvents])
   const tasks = useMemo(
-    () => new Map((tasksQuery.data?.items ?? []).map((task) => [task.id, task])),
-    [tasksQuery.data],
+    () => new Map((external?.tasks ?? tasksQuery.data?.items ?? []).map((task) => [task.id, task])),
+    [external?.tasks, tasksQuery.data],
   )
   const attachmentsById = useMemo(
     () => new Map((attachments ?? []).map((item) => [item.id, item])),
@@ -387,16 +414,18 @@ export function ActivityFeedView({
   const items = useMemo(() => buildFeedItems(events), [events])
   const commentActions = useMemo<CommentActions>(
     () => ({
-      deletions: new Map(
-        (deletionsQuery.data ?? []).map((row) => [row.eventId, { name: row.deletedByName, at: row.deletedAt }]),
-      ),
+      deletions:
+        external?.deletions ??
+        new Map(
+          (deletionsQuery.data ?? []).map((row) => [row.eventId, { name: row.deletedByName, at: row.deletedAt }]),
+        ),
       // Автор — своё (если может писать в историю), руководитель — любое.
       canDelete: (event) =>
         event.eventType === OrderJournalEventType.Comment &&
         (isDirector || (canWrite && Boolean(user?.id) && event.actorId === user?.id)),
       requestDelete: (event) => setCommentToDelete(event),
     }),
-    [deletionsQuery.data, isDirector, canWrite, user?.id],
+    [external?.deletions, deletionsQuery.data, isDirector, canWrite, user?.id],
   )
   const counts = useMemo(() => {
     const result: Record<FeedCategory, number> = {
@@ -444,13 +473,24 @@ export function ActivityFeedView({
 
   return (
     <PdfOpenContext.Provider value={openPdf}>
+    <FileOpenContext.Provider value={external?.onOpenFile}>
     <CommentActionsContext.Provider value={commentActions}>
     <AvatarContext.Provider value={avatarDirectory}>
-      <div className="flex h-full min-h-0 flex-col bg-background text-[13px] leading-snug text-foreground">
+      <FileDropZone
+        enabled={showComposer && external?.files !== null}
+        onFiles={(files) => composerRef.current?.addFiles(files)}
+        className="flex h-full min-h-0 flex-col bg-background text-[13px] leading-snug text-foreground"
+      >
         {hideHeader ? (
           <div className="flex justify-end px-3 pt-2">{filter}</div>
         ) : (
-          <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-2">
+          <div
+            className={cn(
+              'flex items-start justify-between gap-3 px-4 pt-4',
+              // В документации история — отдельная карточка: белая шапка, под которую уходит лента.
+              external ? 'border-b bg-card pb-3' : 'pb-2',
+            )}
+          >
             <div className="min-w-0">
               <p className="text-lg font-bold leading-tight">История</p>
               <p className="text-[13px] text-muted-foreground">{subtitle}</p>
@@ -500,7 +540,9 @@ export function ActivityFeedView({
         </div>
         {showComposer ? (
           <OrderJournalComposer
+            ref={composerRef}
             pending={pending}
+            fileRules={external ? external.files : undefined}
             onSubmit={async ({ text, files }) => {
               for (const file of files) {
                 await onUpload(file)
@@ -516,9 +558,11 @@ export function ActivityFeedView({
           <CreateTaskDialog
             open={createTaskOpen}
             onOpenChange={setCreateTaskOpen}
-            presetOrderId={orderId}
+            presetOrderId={external ? undefined : orderId}
             presetOrderNumber={orderNumber}
             presetContext={taskContext}
+            presetTarget={external?.taskTarget}
+            onCreated={external?.onTaskCreated}
           />
         ) : null}
         <TaskDetailSheet
@@ -544,7 +588,7 @@ export function ActivityFeedView({
           title="Удалить комментарий"
           description="Комментарий останется в истории зачёркнутым, с отметкой, кто и когда его удалил."
           confirmLabel="Удалить"
-          isPending={deleteComment.isPending}
+          isPending={deleteComment.isPending || Boolean(external?.deletingComment)}
           onOpenChange={(open) => {
             if (!open) {
               setCommentToDelete(null)
@@ -556,7 +600,7 @@ export function ActivityFeedView({
             }
             try {
               const deleted = commentToDelete
-              await deleteComment.mutateAsync(deleted.id)
+              await (external ? external.onDeleteComment(deleted.id) : deleteComment.mutateAsync(deleted.id))
               setCommentToDelete(null)
               // 30 секунд на «Восстановить», как у выполненных задач.
               showUndoToast({
@@ -566,7 +610,7 @@ export function ActivityFeedView({
                 seconds: 30,
                 onUndo: async () => {
                   try {
-                    await restoreComment.mutateAsync(deleted.id)
+                    await (external ? external.onRestoreComment(deleted.id) : restoreComment.mutateAsync(deleted.id))
                     toast.success('Комментарий восстановлен')
                   } catch (error) {
                     toast.error(getErrorMessage(error))
@@ -578,9 +622,10 @@ export function ActivityFeedView({
             }
           }}
         />
-      </div>
+      </FileDropZone>
     </AvatarContext.Provider>
     </CommentActionsContext.Provider>
+    </FileOpenContext.Provider>
     </PdfOpenContext.Provider>
   )
 }
@@ -820,6 +865,8 @@ function FeedItemView({
       return <AssemblyChangeCard event={item.event} />
     default:
       return <ChangeCard event={item.event} />
+    case 'files':
+      return <FilesCard events={item.events} />
   }
 }
 
@@ -871,9 +918,9 @@ function MessageBubble({
           {timeOf(event.createdAt)}
           {deletion ? (
             <span className="text-[#C92A2A]">
-              {' · удалено'}
-              {deletion.name ? ` · ${deletion.name}` : ''}
-              {` · ${deletedAtLabel(deletion.at, event.createdAt)}`}
+              {', удалено'}
+              {deletion.name ? `, ${deletion.name}` : ''}
+              {`, ${deletedAtLabel(deletion.at, event.createdAt)}`}
             </span>
           ) : null}
         </span>
@@ -966,6 +1013,41 @@ function ChangeCard({ event }: { event: OrderJournalEvent }) {
   )
 }
 
+/** Несколько файлов переместили или удалили за раз. */
+function FilesCard({ events }: { events: OrderJournalEvent[] }) {
+  const [expanded, setExpanded] = useState(false)
+  const head = events[0]
+  if (!head) return null
+  if (events.length === 1) return <ChangeCard event={head} />
+  const visible = expanded ? events : events.slice(0, CHANGES_PREVIEW_LIMIT)
+  const rest = events.length - visible.length
+  const count = `${events.length} ${plural(events.length, 'файл', 'файла', 'файлов')}`
+
+  return (
+    <SystemCard icon={<Pencil className="size-3" aria-hidden="true" />} label="Файлы" event={head}>
+      <p className="text-[13.5px] font-semibold text-foreground">
+        {head.eventType === 'doc_file_moved' ? 'Перемещено' : 'Удалено'}: {count}
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {visible.map((event) => (
+          <li key={event.id} className="break-words">
+            {event.summary}
+          </li>
+        ))}
+      </ul>
+      {rest > 0 ? (
+        <button
+          type="button"
+          className="mt-1 text-[12.5px] font-semibold text-primary hover:underline"
+          onClick={() => setExpanded(true)}
+        >
+          Ещё {rest} {plural(rest, 'файл', 'файла', 'файлов')}
+        </button>
+      ) : null}
+    </SystemCard>
+  )
+}
+
 function PartsCard({ mode, events }: { mode: PartsMode; events: OrderJournalEvent[] }) {
   const head = events[0]
   if (!head) return null
@@ -974,10 +1056,10 @@ function PartsCard({ mode, events }: { mode: PartsMode; events: OrderJournalEven
   const qtyLabel = `${formatQty(quantity)} шт`
   const title =
     mode === 'added'
-      ? `Добавлено ${lines.length} ${plural(lines.length, 'позиция', 'позиции', 'позиций')} · ${qtyLabel}`
+      ? `Добавлено ${lines.length} ${plural(lines.length, 'позиция', 'позиции', 'позиций')}, ${qtyLabel}`
       : mode === 'consumed'
-        ? `Списано со склада · ${qtyLabel}`
-        : `Возвращено на склад · ${qtyLabel}`
+        ? `Списано со склада: ${qtyLabel}`
+        : `Возвращено на склад: ${qtyLabel}`
 
   return (
     <SystemCard
@@ -1141,7 +1223,7 @@ function TaskEntry({
       <ActorAvatar actorId={event.actorId} name={eventActorName(event)} size={30} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="pl-0.5 text-xs font-semibold text-[#495057]">
-          {caption} · <span className="tabular-nums">{timeOf(event.createdAt)}</span>
+          {caption}, <span className="tabular-nums">{timeOf(event.createdAt)}</span>
         </p>
         {task && !deleted ? (
           <div
@@ -1228,7 +1310,8 @@ function BubbleAttachments({
   deleting: boolean
   onDelete: (item: FeedAttachment) => Promise<void>
 }) {
-  const canDeleteFile = useCanDeleteFile()
+  const byRights = useCanDeleteFile()
+  const canDeleteFile = (file: FeedAttachment | undefined) => file?.deletable ?? byRights(file)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<FeedAttachment | null>(null)
   const [expanded, setExpanded] = useState(false)
@@ -1432,6 +1515,7 @@ function DocTile({
   onDelete: () => void
 }) {
   const openPdf = useContext(PdfOpenContext)
+  const openFile = useContext(FileOpenContext)
   const label = item.fileName || item.caption || 'Файл'
   const style = docStyle(item)
   const Icon = style.icon
@@ -1449,7 +1533,8 @@ function DocTile({
             openPdf(item.id)
             return
           }
-          if (item.signedUrl) window.open(item.signedUrl, '_blank', 'noopener,noreferrer')
+          if (openFile) openFile(item)
+          else if (item.signedUrl) window.open(item.signedUrl, '_blank', 'noopener,noreferrer')
         }}
       >
         <span
@@ -1599,6 +1684,23 @@ function buildFeedItems(events: OrderJournalEvent[]): FeedItem[] {
         target.events.push(event)
       } else {
         items.push({ kind: 'money', key: event.id, events: [event] })
+      }
+      continue
+    }
+
+    // Перенесли или удалили сразу несколько файлов — одна карточка, а не десять.
+    if (event.eventType === 'doc_file_moved' || event.eventType === 'doc_file_deleted') {
+      const last = items[items.length - 1]
+      const head = last?.kind === 'files' ? last.events[0] : undefined
+      if (
+        last?.kind === 'files' &&
+        head?.eventType === event.eventType &&
+        sameActor(head, event) &&
+        withinMs(head.createdAt, event.createdAt, PARTS_BATCH_MS)
+      ) {
+        last.events.push(event)
+      } else {
+        items.push({ kind: 'files', key: event.id, events: [event] })
       }
       continue
     }

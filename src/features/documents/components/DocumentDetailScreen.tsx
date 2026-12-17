@@ -66,7 +66,7 @@ function DocumentBody({
       <PageHeader
         className="print:hidden"
         title={document.number}
-        description={`${document.title} · ${documentKindLabels[document.kind]}`}
+        description={`${document.title}, ${documentKindLabels[document.kind]}`}
         actions={
           <div className="flex flex-wrap gap-2">
             {canPrint ? (
@@ -94,8 +94,8 @@ function DocumentBody({
             : 'Без объекта'}
         </span>
         <span className="text-muted-foreground">
-          {document.createdByName ? `Создал ${document.createdByName}` : ''}
-          {` · ${formatDateTime(document.createdAt)}`}
+          {document.createdByName ? `Создал ${document.createdByName}, ` : ''}
+          {formatDateTime(document.createdAt)}
         </span>
       </div>
 

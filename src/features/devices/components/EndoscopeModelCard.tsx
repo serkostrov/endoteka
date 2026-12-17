@@ -33,6 +33,15 @@ type EndoscopeModelCardProps = {
   saving: boolean
   /** true — сохранено; false — ошибка уже показана. */
   onSave: (draft: ModelDataDraft) => Promise<boolean>
+  /** Не показывать при просмотре незаполненные характеристики (у видеоголовок, процессоров и т. п.). */
+  hideEmptyFields?: boolean
+  /** Чьи фото показывать, если не свои (модификация без фото → модель). */
+  photosItemId?: string
+  /** Чьи характеристики и запасные части показывать, если у модификации их нет (модель). */
+  fieldsItemId?: string
+  partsItemId?: string
+  /** Подсказка в формах правки: данные общие для всех приборов модели. */
+  sharedNote?: string
 }
 
 /**
@@ -47,12 +56,17 @@ export function EndoscopeModelCard({
   canUpdate,
   saving,
   onSave,
+  hideEmptyFields = false,
+  photosItemId,
+  fieldsItemId,
+  partsItemId,
+  sharedNote,
 }: EndoscopeModelCardProps) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[25rem_minmax(0,1fr)]">
       <div className="grid min-w-0 gap-4">
         <section className="rounded-xl border bg-card p-3">
-          <ReferenceItemPhotos referenceItemId={item.id} canEdit={canUpdate} layout="gallery" />
+          <ReferenceItemPhotos referenceItemId={photosItemId ?? item.id} canEdit={canUpdate} layout="gallery" />
         </section>
         <ModelDataSection
           item={item}
@@ -62,10 +76,22 @@ export function EndoscopeModelCard({
           canUpdate={canUpdate}
           saving={saving}
           onSave={onSave}
+          sharedNote={sharedNote}
         />
-        <CharacteristicsSection referenceItemId={item.id} canUpdate={canUpdate} />
+        <CharacteristicsSection
+          key={fieldsItemId ?? item.id}
+          referenceItemId={fieldsItemId ?? item.id}
+          canUpdate={canUpdate}
+          hideEmpty={hideEmptyFields}
+          sharedNote={sharedNote}
+        />
       </div>
-      <DeviceCompatiblePartsPanel referenceItemId={item.id} canUpdate={canUpdate} detailed />
+      <DeviceCompatiblePartsPanel
+        key={partsItemId ?? item.id}
+        referenceItemId={partsItemId ?? item.id}
+        canUpdate={canUpdate}
+        detailed
+      />
     </div>
   )
 }
@@ -107,6 +133,7 @@ function ModelDataSection({
   canUpdate,
   saving,
   onSave,
+  sharedNote,
 }: EndoscopeModelCardProps) {
   const [draft, setDraft] = useState<ModelDataDraft | null>(null)
   const saved: ModelDataDraft = { name: item.name, description: item.description, parentId: item.parentId ?? '' }
@@ -169,6 +196,7 @@ function ModelDataSection({
               className="font-normal text-foreground"
             />
           </label>
+          {sharedNote ? <p className="text-xs text-muted-foreground">{sharedNote}</p> : null}
           <EditActions saving={saving} onCancel={() => setDraft(null)} onSave={() => void save()} />
         </div>
       ) : (
@@ -249,15 +277,38 @@ function bendText(value: DynamicFieldValueData | undefined) {
   return /^\d+([.,]\d+)?$/.test(text) ? `${text}°` : text
 }
 
-function CharacteristicsSection({ referenceItemId, canUpdate }: { referenceItemId: string; canUpdate: boolean }) {
+export function isFilled(value: DynamicFieldValueData | undefined) {
+  if (value === null || value === undefined || value === false) return false
+  return Array.isArray(value) ? value.length > 0 : String(value).trim() !== ''
+}
+
+function CharacteristicsSection({
+  referenceItemId,
+  canUpdate,
+  hideEmpty,
+  sharedNote,
+}: {
+  referenceItemId: string
+  canUpdate: boolean
+  hideEmpty: boolean
+  sharedNote?: string
+}) {
   const fieldsQuery = useDynamicFields(FieldEntity.Devices)
   const valuesQuery = useDynamicFieldValues(FieldEntity.Devices, referenceItemId)
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState<Record<string, DynamicFieldValueData> | null>(null)
   const [saving, setSaving] = useState(false)
-  const { bend, hasBend, blocks } = useMemo(
-    () => splitFields((fieldsQuery.data ?? []).filter((field) => field.isActive)),
+  const activeFields = useMemo(
+    () => (fieldsQuery.data ?? []).filter((field) => field.isActive),
     [fieldsQuery.data],
+  )
+  const onlyFilled = hideEmpty && draft === null
+  const { bend, hasBend, blocks } = useMemo(
+    () =>
+      splitFields(
+        onlyFilled ? activeFields.filter((field) => isFilled(valuesQuery.data?.[field.code])) : activeFields,
+      ),
+    [activeFields, onlyFilled, valuesQuery.data],
   )
   const saved = valuesQuery.data ?? {}
   const values = draft ?? saved
@@ -285,7 +336,9 @@ function CharacteristicsSection({ referenceItemId, canUpdate }: { referenceItemI
 
   useSheetDirty(dirty, persist)
 
-  if (!hasBend && blocks.length === 0) {
+  const nothingToShow = !hasBend && blocks.length === 0
+  // Тому, кто может заполнить характеристики, блок показываем и пустым — иначе их негде ввести.
+  if (nothingToShow && (!canUpdate || activeFields.length === 0)) {
     return null
   }
 
@@ -307,6 +360,7 @@ function CharacteristicsSection({ referenceItemId, canUpdate }: { referenceItemI
       }
     >
       <div className="flex flex-col gap-3">
+        {nothingToShow ? <p className="text-[13.5px] text-muted-foreground">Не заполнены</p> : null}
         {hasBend ? (
           <div className="flex flex-col gap-2">
             <span className={capClass}>Диапазон изгибания{draft ? ', °' : ''}</span>
@@ -369,6 +423,7 @@ function CharacteristicsSection({ referenceItemId, canUpdate }: { referenceItemI
             )}
           </div>
         ))}
+        {draft && sharedNote ? <p className="text-xs text-muted-foreground">{sharedNote}</p> : null}
         {draft ? (
           <EditActions
             saving={saving}

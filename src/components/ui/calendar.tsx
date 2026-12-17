@@ -1,8 +1,6 @@
 import {
   addDays,
   addMonths,
-  endOfMonth,
-  endOfWeek,
   format,
   isSameDay,
   isSameMonth,
@@ -86,14 +84,10 @@ export function Calendar({ month, selected, onMonthChange, onSelect }: CalendarP
   )
 }
 
+const WEEKS_SHOWN = 6
+
+/** Всегда шесть недель: высота календаря не меняется, и при листании месяцев он не скачет. */
 function monthDays(month: Date): Date[] {
   const start = startOfWeek(startOfMonth(month), { weekStartsOn: 1 })
-  const end = endOfWeek(endOfMonth(month), { weekStartsOn: 1 })
-  const days: Date[] = []
-  let cursor = start
-  while (cursor <= end) {
-    days.push(cursor)
-    cursor = addDays(cursor, 1)
-  }
-  return days
+  return Array.from({ length: WEEKS_SHOWN * 7 }, (_, index) => addDays(start, index))
 }

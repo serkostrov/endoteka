@@ -1,4 +1,5 @@
 import { Building2, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
+import { normalizeQuotes } from '@/lib/utils/quotes'
 import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
@@ -191,6 +192,10 @@ export function Field({
       <Input
         value={value}
         onChange={(event) => onChange(phone ? formatRuPhone(event.target.value) : event.target.value)}
+        onBlur={() => {
+          const fixed = phone ? value : normalizeQuotes(value)
+          if (fixed !== value) onChange(fixed)
+        }}
         inputMode={phone ? 'tel' : undefined}
         placeholder={phone ? RU_PHONE_PLACEHOLDER : placeholder}
         className="h-9"
@@ -418,6 +423,7 @@ export function OrgDetailsSection({ customer, canEdit }: { customer: Customer; c
             <Textarea
               value={draft.notes}
               onChange={(event) => set('notes', event.target.value)}
+              onBlur={() => set('notes', normalizeQuotes(draft.notes))}
               rows={3}
               aria-label="Заметка"
             />
@@ -583,7 +589,7 @@ export function OrgContactsSection({
 
   return (
     <SectionCard
-      title={`${person ? 'Связанные лица' : 'Контакты'}${contacts.length ? ` · ${contacts.length}` : ''}`}
+      title={`${person ? 'Связанные лица' : 'Контакты'}${contacts.length ? ` (${contacts.length})` : ''}`}
       actions={
         canEdit && editing !== 'new' ? (
           <Button type="button" size="sm" onClick={() => setEditing('new')}>
@@ -615,7 +621,7 @@ export function OrgContactsSection({
                   {contact.position ? <RoleTag>{contact.position}</RoleTag> : null}
                 </span>
                 <span className="text-[12.5px] break-words text-[#495057]">
-                  {[...contact.phones.map(phoneText), contact.email].filter(Boolean).join(' · ') || '—'}
+                  {[...contact.phones.map(phoneText), contact.email].filter(Boolean).join(', ') || '—'}
                 </span>
                 {contact.comment ? (
                   <p className="mt-1 rounded-lg bg-[#F1F3F5] px-2.5 py-1.5 text-[12.5px] leading-5 break-words whitespace-pre-wrap text-[#495057]">
@@ -855,6 +861,7 @@ function ContactForm({
         <Textarea
           value={form.comment}
           onChange={(event) => set('comment', event.target.value)}
+          onBlur={() => set('comment', normalizeQuotes(form.comment))}
           rows={1}
           placeholder="Например: звонить после 14:00"
           className="min-h-9 py-1.5 leading-5 font-normal text-foreground"

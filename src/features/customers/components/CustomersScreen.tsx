@@ -145,7 +145,7 @@ export function CustomersScreen() {
           row.contactName || null,
         ]
           .filter(Boolean)
-          .join(' · ')
+          .join(', ')
         return (
           <div className="min-w-0">
             <div className="font-medium">{row.name}</div>

@@ -3,7 +3,6 @@ import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { DatePicker } from '@/components/shared/DatePicker'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -13,7 +12,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Label } from '@/components/ui/label'
 import { useWarrantyDefaults } from '@/features/devices/hooks/use-devices'
 import { getErrorMessage } from '@/lib/errors'
 import { deferOpenModal } from '@/lib/ui/release-body-pointer-events'
@@ -22,7 +20,9 @@ import { cn } from '@/lib/utils'
 import { OrderStatusBadge } from './OrderBadges'
 import { useChangeOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
 import { useOrderRights } from '../hooks/use-order-rights'
+import { useRepairChoice } from '../hooks/use-repair-choice'
 import { groupStatusCatalog, statusCatalogBadgeStyle, type OrderStatusCatalogItem } from '../lib/status-catalog'
+import { WarrantyPeriodFields } from './WarrantyPeriodFields'
 
 type OrderStatusMenuProps = {
   orderId: string
@@ -35,6 +35,7 @@ export function OrderStatusMenu({ orderId, statusCode, statusName, compact = fal
   const [open, setOpen] = useState(false)
   const catalogQuery = useOrderStatusCatalog()
   const changeStatus = useChangeOrderStatus(orderId)
+  const { askRepairChoice, repairChoiceDialog } = useRepairChoice()
   const [target, setTarget] = useState<OrderStatusCatalogItem | null>(null)
   const [warrantyDraft, setWarrantyDraft] = useState<{ start: string; end: string } | null>(null)
   const isIssue = Boolean(target?.requiresWarranty)
@@ -46,6 +47,9 @@ export function OrderStatusMenu({ orderId, statusCode, statusName, compact = fal
 
   async function applyStatus(status: OrderStatusCatalogItem, warranty?: { start: string; end: string } | null) {
     try {
+      if (!(await askRepairChoice([orderId], status))) {
+        return
+      }
       await changeStatus.mutateAsync({
         statusId: status.id,
         warranty: status.requiresWarranty ? warranty ?? null : null,
@@ -151,6 +155,8 @@ export function OrderStatusMenu({ orderId, statusCode, statusName, compact = fal
         </DropdownMenuContent>
       </DropdownMenu>
 
+      {repairChoiceDialog}
+
       <ConfirmDialog
         open={Boolean(target)}
         onOpenChange={(openDialog) => {
@@ -173,29 +179,7 @@ export function OrderStatusMenu({ orderId, statusCode, statusName, compact = fal
         onConfirm={() => void confirm()}
       >
         {isIssue ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="warranty-start">Начало гарантии</Label>
-              <DatePicker
-                id="warranty-start"
-                value={warrantyStart}
-                allowClear={false}
-                onChange={(next) => setWarrantyDraft({ start: next, end: warrantyEnd })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="warranty-end">Окончание гарантии</Label>
-              <DatePicker
-                id="warranty-end"
-                value={warrantyEnd}
-                allowClear={false}
-                onChange={(next) => setWarrantyDraft({ start: warrantyStart, end: next })}
-              />
-            </div>
-            <p className="text-sm text-muted-foreground sm:col-span-2">
-              Даты — черновик для формы. Статус гарантии считается в базе по текущей дате сервера.
-            </p>
-          </div>
+          <WarrantyPeriodFields start={warrantyStart} end={warrantyEnd} onChange={setWarrantyDraft} />
         ) : null}
       </ConfirmDialog>
     </>

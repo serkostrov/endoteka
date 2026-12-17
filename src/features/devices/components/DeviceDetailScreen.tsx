@@ -1,33 +1,33 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
-import { useNavigate } from 'react-router-dom'
+import { useForm, type UseFormReturn } from 'react-hook-form'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 import { useOpenEntitySheet } from '@/app/sheet-stack'
-import { EntitySheetLink } from '@/components/shared/EntitySheetLink'
-import { toast } from 'sonner'
-import { useQueryClient } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
-
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable } from '@/components/shared/DataTable'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { EntitySheetLink } from '@/components/shared/EntitySheetLink'
 import { ErrorState } from '@/components/shared/ErrorState'
-import { IconActionButton } from '@/components/shared/IconActionButton'
-import { InlineTextInput } from '@/components/shared/InlineTextInput'
 import { KeepAliveTab } from '@/components/shared/KeepAliveTab'
 import { LoadingState } from '@/components/shared/LoadingState'
-import { PageHeader } from '@/components/shared/PageHeader'
 import { PageTabs } from '@/components/shared/PageTabs'
 import { SectionCard } from '@/components/shared/SectionCard'
 import { SheetEntityToolbar } from '@/components/shared/SheetEntityToolbar'
+import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
   runSheetFormSave,
+  shouldIgnoreNestedDialogClose,
   useSheetDirty,
   useSheetExitPresence,
 } from '@/components/ui/sheet'
@@ -37,22 +37,20 @@ import { useDynamicFieldValues, useDynamicFields } from '@/features/dynamic-fiel
 import { useHasPermission } from '@/features/auth'
 import { FieldEntity, fieldLayoutWidthClass } from '@/lib/constants/fields'
 import { Permission } from '@/lib/constants/permissions'
-import { routes } from '@/lib/constants/routes'
 import { getErrorMessage } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
 import { formatDate, formatDateTime } from '@/lib/utils/date'
 import type { DynamicFieldValueData } from '@/features/dynamic-fields/services/fields-service'
 
 import { DeviceClassificationFields } from './DeviceClassificationFields'
-import {
-  DeviceCompatiblePartsReadonly,
-  useDeviceTypeCompatiblePartsCount,
-} from './DeviceCompatiblePartsReadonly'
-import { DeviceTypePhotosReadonly } from './DeviceTypePhotosReadonly'
+import { DeviceDocsPanel } from './DeviceDocsPanel'
+import { DeviceModelCard } from './DeviceModelCard'
+import { isFilled } from './EndoscopeModelCard'
 import { WarrantyBadge } from './WarrantyBadge'
 import { CLASSIFICATION_NONE, deviceSerialLine, deviceTitle, emptyToNull } from '../classification'
+import { useDeviceDocs } from '../hooks/use-device-docs'
 import { useDeleteDevice, useDeviceCard, useUpdateDevice } from '../hooks/use-devices'
-import { editDeviceSchema, type EditDeviceFormValues } from '../schemas'
+import { editDeviceSchema, type DeviceClassificationFormValues, type EditDeviceFormValues } from '../schemas'
 import {
   isDeviceDuplicateError,
   type DeviceCard,
@@ -61,7 +59,7 @@ import {
 } from '../services/devices-service'
 import { SerialCyrillicWarning } from './SerialCyrillicWarning'
 
-type DeviceTab = 'card' | 'compatible' | 'orders' | 'history' | 'warranties'
+type DeviceTab = 'card' | 'docs' | 'orders' | 'history' | 'warranties'
 
 export function DeviceDetailSheet({
   deviceId,
@@ -71,8 +69,6 @@ export function DeviceDetailSheet({
   deviceId: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Сохранено для совместимости: правка по клику, без режима редактирования. */
-  initialEditing?: boolean
 }) {
   const presence = useSheetExitPresence(open, deviceId)
   return (
@@ -84,12 +80,17 @@ export function DeviceDetailSheet({
   )
 }
 
+/**
+ * Прибор из реестра (17.12.2026): карточка вида прибора без изменений плюс серийный номер сверху
+ * и вкладки этого экземпляра — заказы, история, гарантии.
+ */
 function DeviceDetailSheetContent({ deviceId, onClose }: { deviceId: string; onClose: () => void }) {
   const cardQuery = useDeviceCard(deviceId)
+  const canUpdate = useHasPermission(Permission.DevicesUpdate)
   const canDelete = useHasPermission(Permission.DevicesDelete)
   const remove = useDeleteDevice()
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [tab, setTab] = useState<DeviceTab>('card')
+  const [editOpen, setEditOpen] = useState(false)
   const device = cardQuery.data?.device
 
   async function handleDelete() {
@@ -106,11 +107,15 @@ function DeviceDetailSheetContent({ deviceId, onClose }: { deviceId: string; onC
   return (
     <SheetContent
       side="right"
-      className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[min(96vw,40rem)]"
+      className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[min(96vw,76rem)]"
       onOpenAutoFocus={(event) => event.preventDefault()}
       actions={
         device ? (
-          <SheetEntityToolbar onDelete={canDelete ? () => setDeleteOpen(true) : undefined} />
+          <SheetEntityToolbar
+            onDelete={canDelete ? () => setDeleteOpen(true) : undefined}
+            onEdit={canUpdate ? () => setEditOpen(true) : undefined}
+            editLabel="Изменить серийный номер или модель"
+          />
         ) : null
       }
     >
@@ -118,7 +123,7 @@ function DeviceDetailSheetContent({ deviceId, onClose }: { deviceId: string; onC
         <SheetTitle>Прибор</SheetTitle>
         <SheetDescription>Карточка прибора. Список остаётся на фоне.</SheetDescription>
       </SheetHeader>
-      <div className="space-y-4 p-4 pr-14">
+      <div className="flex flex-1 flex-col gap-4 p-5 pr-14">
         {cardQuery.isLoading ? (
           <LoadingState label="Загрузка прибора" className="min-h-40" />
         ) : cardQuery.error ? (
@@ -126,16 +131,10 @@ function DeviceDetailSheetContent({ deviceId, onClose }: { deviceId: string; onC
         ) : !cardQuery.data ? (
           <ErrorState description="Прибор не найден." />
         ) : (
-          <DeviceCardBody
-            card={cardQuery.data}
-            layout="sheet"
-            tab={tab}
-            onTabChange={setTab}
-            hideChromeActions
-            onDeleted={onClose}
-          />
+          <DeviceCardBody card={cardQuery.data} />
         )}
       </div>
+      {device ? <EditDeviceSheet device={device} open={editOpen} onOpenChange={setEditOpen} /> : null}
       <ConfirmDialog
         open={deleteOpen}
         title="Удалить прибор"
@@ -153,118 +152,66 @@ function DeviceDetailSheetContent({ deviceId, onClose }: { deviceId: string; onC
   )
 }
 
-function DeviceCardBody({
-  card,
-  layout,
-  onDeleted,
-  tab: tabProp,
-  onTabChange,
-  hideChromeActions = false,
-}: {
-  card: DeviceCard
-  layout: 'page' | 'sheet'
-  onDeleted?: () => void
-  tab?: DeviceTab
-  onTabChange?: (tab: DeviceTab) => void
-  hideChromeActions?: boolean
-}) {
-  const navigate = useNavigate()
+function DeviceCardBody({ card }: { card: DeviceCard }) {
   const openSheet = useOpenEntitySheet()
   const canUpdate = useHasPermission(Permission.DevicesUpdate)
-  const canDelete = useHasPermission(Permission.DevicesDelete)
-  const remove = useDeleteDevice()
-  const [deleteOpen, setDeleteOpen] = useState(false)
-  const [tabLocal, setTabLocal] = useState<DeviceTab>('card')
-  const tab = tabProp ?? tabLocal
-  const setTab = onTabChange ?? setTabLocal
+  const [tab, setTab] = useState<DeviceTab>('card')
   const device = card.device
   const orders = device.repairs
   const pastRepairs = orders.filter((item) => item.statusCode === 'issued' || item.statusCode === 'cancelled')
-  const compatibleCount = useDeviceTypeCompatiblePartsCount(device.modelId, device.modificationId)
-
-  async function handleDelete() {
-    try {
-      await remove.mutateAsync(device.id)
-      toast.success('Прибор удалён')
-      setDeleteOpen(false)
-      if (onDeleted) {
-        onDeleted()
-      } else {
-        navigate(routes.devices)
-      }
-    } catch (error) {
-      toast.error(getErrorMessage(error))
-    }
-  }
-
-  const headerActions = hideChromeActions ? null : canDelete ? (
-    <IconActionButton
-      label="Удалить"
-      className="text-destructive hover:text-destructive"
-      onClick={() => setDeleteOpen(true)}
-    >
-      <Trash2 />
-    </IconActionButton>
-  ) : null
-
-  const tabItems = [
-    { id: 'card' as const, label: 'Карточка' },
-    { id: 'orders' as const, label: 'Заказы', count: orders.length },
-    { id: 'compatible' as const, label: 'Запасные части', count: compatibleCount },
-    { id: 'history' as const, label: 'История', count: pastRepairs.length },
-    { id: 'warranties' as const, label: 'Гарантии', count: card.warranties.length },
-  ]
+  const model = [device.modelName, device.modificationName].map((value) => value.trim()).filter(Boolean).join(' ')
+  const kind = [device.groupName, device.brandName].map((value) => value.trim()).filter(Boolean).join(' ')
+  const serial = device.serialNumber.trim()
+  const docsItemId = device.modelId ?? device.modificationId
+  const docsQuery = useDeviceDocs('model', docsItemId)
 
   return (
-    <div className="space-y-4">
-      {canUpdate ? (
-        <DeviceCardEditor
-          device={device}
-          layout={layout}
-          tab={tab}
-          tabItems={tabItems}
-          onTabChange={setTab}
-        />
-      ) : (
-        <>
-          {layout === 'page' ? (
-            <PageHeader
-              title={deviceTitle(device)}
-              description={deviceSerialLine(device.serialNumber)}
-              actions={headerActions ?? undefined}
-            />
-          ) : (
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold tracking-tight">{deviceTitle(device)}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{deviceSerialLine(device.serialNumber)}</p>
-            </div>
-          )}
+    <div className="flex flex-col gap-4">
+      <div>
+        <h2 className="text-[22px] leading-snug font-semibold tracking-tight">
+          {model || kind || 'Прибор'}{' '}
+          {serial ? <span className="font-medium">серийный номер: {serial}</span> : null}
+        </h2>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-[#495057]">
+          {model && kind ? <span>{kind}</span> : null}
+          {device.warranty ? <WarrantyBadge warranty={device.warranty} /> : null}
+        </div>
+      </div>
 
-          <PageTabs
-            aria-label="Разделы карточки прибора"
-            value={tab}
-            onChange={setTab}
-            items={tabItems}
+      <PageTabs
+        aria-label="Разделы карточки прибора"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: 'card', label: 'Карточка прибора' },
+          { id: 'docs', label: 'Техническая документация', count: docsQuery.data?.files.length },
+          { id: 'orders', label: 'Заказы', count: orders.length },
+          { id: 'history', label: 'История', count: pastRepairs.length },
+          { id: 'warranties', label: 'Гарантии', count: card.warranties.length },
+        ]}
+      />
+
+      <KeepAliveTab active={tab === 'card'}>
+        <div className="flex flex-col gap-4">
+          <DeviceModelCard modelId={device.modelId} modificationId={device.modificationId} />
+          <DeviceFieldsSection
+            deviceId={device.id}
+            modelItemId={device.modificationId ?? device.modelId}
+            modelId={device.modelId}
+            canEdit={canUpdate}
           />
+        </div>
+      </KeepAliveTab>
 
-          <KeepAliveTab active={tab === 'card'}>
-            <DeviceCardView device={device} />
-            <DeviceFieldsSection deviceId={device.id} canEdit={false} />
-          </KeepAliveTab>
-        </>
-      )}
-
-      {canUpdate ? (
-        <KeepAliveTab active={tab === 'card'}>
-          <DeviceFieldsSection deviceId={device.id} canEdit />
-        </KeepAliveTab>
-      ) : null}
-
-      <KeepAliveTab active={tab === 'compatible'}>
-        <DeviceCompatiblePartsReadonly
-          modelId={device.modelId}
-          modificationId={device.modificationId}
-        />
+      <KeepAliveTab active={tab === 'docs'}>
+        {docsItemId ? (
+          <DeviceDocsPanel itemId={docsItemId} name={device.modelName} active={tab === 'docs'} />
+        ) : (
+          <EmptyState
+            title="Модель не указана"
+            description="Документация хранится у модели. Нажмите карандаш сверху и выберите модель."
+          />
+        )}
       </KeepAliveTab>
 
       <KeepAliveTab active={tab === 'orders'}>
@@ -304,10 +251,10 @@ function DeviceCardBody({
                     <EntitySheetLink kind="order" id={repair.id} className="font-medium hover:underline">
                       {repair.number}
                     </EntitySheetLink>
-                    <span className="text-muted-foreground"> · {repair.customerName}</span>
+                    <span className="text-muted-foreground">, {repair.customerName}</span>
                   </span>
                   <span className="text-muted-foreground">
-                    {repair.statusName} · {formatDate(repair.createdAt)}
+                    {repair.statusName}, {formatDate(repair.createdAt)}
                   </span>
                 </li>
               ))}
@@ -319,68 +266,134 @@ function DeviceCardBody({
       <KeepAliveTab active={tab === 'warranties'}>
         <WarrantiesSection warranties={card.warranties} />
       </KeepAliveTab>
-
-      {!hideChromeActions ? (
-        <ConfirmDialog
-          open={deleteOpen}
-          title="Удалить прибор"
-          description={`${deviceTitle(device)}. ${deviceSerialLine(device.serialNumber)} будет удалён из справочника. В заказах останется снимок прибора (бренд, модель, СН) без ссылки.`}
-          confirmLabel="Удалить"
-          isPending={remove.isPending}
-          onOpenChange={setDeleteOpen}
-          onConfirm={() => void handleDelete()}
-        />
-      ) : null}
     </div>
   )
 }
 
-function DeviceCardView({ device }: { device: DeviceLookup }) {
+/** Правка самого прибора: серийный номер и к какой модели он относится. */
+function EditDeviceSheet({
+  device,
+  open,
+  onOpenChange,
+}: {
+  device: DeviceLookup
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const update = useUpdateDevice(device.id)
+  const form = useForm<EditDeviceFormValues>({
+    resolver: zodResolver(editDeviceSchema),
+    values: {
+      serialNumber: device.serialNumber,
+      groupId: device.groupId ?? CLASSIFICATION_NONE,
+      brandId: device.brandId ?? CLASSIFICATION_NONE,
+      modelId: device.modelId ?? CLASSIFICATION_NONE,
+      modificationId: device.modificationId ?? CLASSIFICATION_NONE,
+    },
+    resetOptions: { keepDirtyValues: true },
+  })
+
+  async function persist(values: EditDeviceFormValues) {
+    await update.mutateAsync({
+      deviceId: device.id,
+      serialNumber: values.serialNumber,
+      groupId: emptyToNull(values.groupId),
+      brandId: emptyToNull(values.brandId),
+      modelId: emptyToNull(values.modelId),
+      modificationId: emptyToNull(values.modificationId),
+    })
+    form.reset(values)
+    toast.success('Прибор сохранён')
+  }
+
+  async function onSubmit(values: EditDeviceFormValues) {
+    try {
+      await persist(values)
+      onOpenChange(false)
+    } catch (error) {
+      if (isDeviceDuplicateError(error)) {
+        form.setError('serialNumber', { message: error.message })
+        return
+      }
+      toast.error(getErrorMessage(error))
+    }
+  }
+
   return (
-    <SectionCard title="Карточка" className="gap-4 py-4">
-      <DeviceTypePhotosReadonly
-        modelId={device.modelId}
-        modificationId={device.modificationId}
-      />
-      <dl className="grid grid-cols-12 gap-x-4 gap-y-3 text-sm">
-        <div className="col-span-12 sm:col-span-6">
-          <dt className="text-muted-foreground">Гарантия</dt>
-          <dd className="mt-0.5 flex flex-wrap items-center gap-2">
-            <WarrantyBadge warranty={device.warranty} />
-            {device.warranty && (
-              <span className="text-muted-foreground">
-                {formatDate(device.warranty.startsOn)} — {formatDate(device.warranty.endsOn)}
-                {device.warranty.orderNumber ? ` · ${device.warranty.orderNumber}` : ''}
-              </span>
-            )}
-          </dd>
-        </div>
-        <div className="col-span-12 sm:col-span-6">
-          <Info label="Тип прибора" value={device.groupName} />
-        </div>
-        <div className="col-span-12 sm:col-span-6">
-          <Info label="Производитель" value={device.brandName} />
-        </div>
-        <div className="col-span-12 sm:col-span-6">
-          <Info label="Модель" value={device.modelName} />
-        </div>
-        <div className="col-span-12 sm:col-span-6">
-          <Info label="Модификация" value={device.modificationName} />
-        </div>
-        <div className="col-span-12 sm:col-span-6">
-          <Info label="Создан" value={formatDateTime(device.createdAt)} />
-        </div>
-        <div className="col-span-12 sm:col-span-6">
-          <Info label="Обновлён" value={formatDateTime(device.updatedAt)} />
-        </div>
-      </dl>
-    </SectionCard>
+    <Sheet
+      open={open}
+      dirty={form.formState.isDirty}
+      onSave={() => runSheetFormSave(form.handleSubmit, persist)}
+      onOpenChange={(next) => {
+        if (!next && shouldIgnoreNestedDialogClose()) {
+          return
+        }
+        if (!next) {
+          form.reset(undefined, { keepDirtyValues: false })
+        }
+        onOpenChange(next)
+      }}
+    >
+      <SheetContent side="right" className="flex w-full flex-col overflow-y-auto sm:max-w-xl">
+        <SheetHeader>
+          <SheetTitle>Изменить прибор</SheetTitle>
+          <SheetDescription>
+            Меняется только этот серийный номер. Сама модель правится в её карточке.
+          </SheetDescription>
+        </SheetHeader>
+        <Form {...form}>
+          <form className="flex flex-1 flex-col gap-4 px-4 pb-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+            <FormField
+              control={form.control}
+              name="serialNumber"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Серийный номер</FormLabel>
+                  <FormControl>
+                    <Input {...field} autoComplete="off" />
+                  </FormControl>
+                  <FormMessage />
+                  <SerialCyrillicWarning value={field.value} />
+                </FormItem>
+              )}
+            />
+            <DeviceClassificationFields form={form as unknown as UseFormReturn<DeviceClassificationFormValues>} />
+            <p className="text-xs text-muted-foreground">
+              Добавлен {formatDateTime(device.createdAt)}, обновлён {formatDateTime(device.updatedAt)}
+            </p>
+            <SheetFooter className="px-0">
+              <SheetClose asChild>
+                <Button type="button" variant="outline">
+                  Отмена
+                </Button>
+              </SheetClose>
+              <Button type="submit" disabled={update.isPending || !form.formState.isDirty}>
+                {update.isPending ? 'Сохранение…' : 'Сохранить'}
+              </Button>
+            </SheetFooter>
+          </form>
+        </Form>
+      </SheetContent>
+    </Sheet>
   )
 }
 
-function DeviceFieldsSection({ deviceId, canEdit }: { deviceId: string; canEdit: boolean }) {
+function DeviceFieldsSection({
+  deviceId,
+  modelItemId,
+  modelId,
+  canEdit,
+}: {
+  deviceId: string
+  /** Модификация или модель, с характеристиками которой сравниваем. */
+  modelItemId: string | null
+  modelId: string | null
+  canEdit: boolean
+}) {
   const fieldsQuery = useDynamicFields(FieldEntity.Devices)
   const valuesQuery = useDynamicFieldValues(FieldEntity.Devices, deviceId)
+  const itemValues = useDynamicFieldValues(FieldEntity.Devices, modelItemId ?? undefined)
+  const modelValues = useDynamicFieldValues(FieldEntity.Devices, modelId ?? undefined)
   const queryClient = useQueryClient()
   const activeFields = useMemo(
     () => (fieldsQuery.data ?? []).filter((field) => field.isActive),
@@ -388,9 +401,16 @@ function DeviceFieldsSection({ deviceId, canEdit }: { deviceId: string; canEdit:
   )
   const [extraDraft, setExtraDraft] = useState<Record<string, DynamicFieldValueData> | null>(null)
   const extraValues = extraDraft ?? valuesQuery.data ?? {}
+  // Свои поля серийного номера — старые данные. Показываем, только если они отличаются от модели.
+  const hasOwnValues = Object.entries(valuesQuery.data ?? {}).some(([code, value]) => {
+    if (!isFilled(value)) return false
+    const own = itemValues.data?.[code]
+    const common = isFilled(own) ? own : modelValues.data?.[code]
+    return JSON.stringify(common ?? null) !== JSON.stringify(value)
+  })
   useSheetDirty(canEdit && extraDraft !== null, extraDraft ? () => saveExtra() : undefined)
 
-  if (activeFields.length === 0) {
+  if (itemValues.isLoading || modelValues.isLoading || activeFields.length === 0 || (!hasOwnValues && extraDraft === null)) {
     return null
   }
 
@@ -409,7 +429,7 @@ function DeviceFieldsSection({ deviceId, canEdit }: { deviceId: string; canEdit:
   }
 
   return (
-    <SectionCard title="Дополнительные поля">
+    <SectionCard title="Поля этого прибора">
       {canEdit ? (
         <DynamicFieldsGrid className="gap-3">
           {activeFields.map((field) => (
@@ -445,141 +465,6 @@ function DeviceFieldsSection({ deviceId, canEdit }: { deviceId: string; canEdit:
   )
 }
 
-function DeviceCardEditor({
-  device,
-  layout,
-  tab,
-  tabItems,
-  onTabChange,
-}: {
-  device: DeviceLookup
-  layout: 'page' | 'sheet'
-  tab: DeviceTab
-  tabItems: { id: DeviceTab; label: string; count?: number }[]
-  onTabChange: (tab: DeviceTab) => void
-}) {
-  const update = useUpdateDevice(device.id)
-
-  const form = useForm<EditDeviceFormValues>({
-    resolver: zodResolver(editDeviceSchema),
-    defaultValues: {
-      serialNumber: device.serialNumber,
-      groupId: device.groupId ?? CLASSIFICATION_NONE,
-      brandId: device.brandId ?? CLASSIFICATION_NONE,
-      modelId: device.modelId ?? CLASSIFICATION_NONE,
-      modificationId: device.modificationId ?? CLASSIFICATION_NONE,
-    },
-  })
-
-  useSheetDirty(form.formState.isDirty, () => runSheetFormSave(form.handleSubmit, persist))
-
-  async function persist(values: EditDeviceFormValues) {
-    await update.mutateAsync({
-      deviceId: device.id,
-      serialNumber: values.serialNumber,
-      groupId: emptyToNull(values.groupId),
-      brandId: emptyToNull(values.brandId),
-      modelId: emptyToNull(values.modelId),
-      modificationId: emptyToNull(values.modificationId),
-    })
-    form.reset(values)
-    toast.success('Прибор сохранён')
-  }
-
-  async function onSubmit(values: EditDeviceFormValues) {
-    try {
-      await persist(values)
-    } catch (error) {
-      if (isDeviceDuplicateError(error)) {
-        form.setError('serialNumber', { message: error.message })
-        return
-      }
-      toast.error(getErrorMessage(error))
-    }
-  }
-
-  const titleFields = <DeviceClassificationFields form={form} parts="title" appearance="header" />
-  const serialField = (
-    <FormField
-      control={form.control}
-      name="serialNumber"
-      render={({ field }) => (
-        <FormItem className="gap-0.5">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-1 text-sm text-muted-foreground">
-            <span className="shrink-0 select-none">Серийный номер:</span>
-            <FormControl>
-              <InlineTextInput
-                {...field}
-                aria-label="Серийный номер"
-                placeholder="—"
-                className="text-sm text-muted-foreground md:text-sm"
-              />
-            </FormControl>
-          </div>
-          <FormMessage />
-          <SerialCyrillicWarning value={field.value ?? ''} />
-        </FormItem>
-      )}
-    />
-  )
-
-  const watchedModelId = form.watch('modelId')
-  const watchedModificationId = form.watch('modificationId')
-
-  return (
-    <Form {...form}>
-      <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
-        {layout === 'page' ? (
-          <PageHeader title={titleFields} description={serialField} className="mb-0" />
-        ) : (
-          <div className="min-w-0 space-y-1">
-            {titleFields}
-            {serialField}
-          </div>
-        )}
-
-        <PageTabs
-          aria-label="Разделы карточки прибора"
-          value={tab}
-          onChange={onTabChange}
-          items={tabItems}
-        />
-
-        <KeepAliveTab active={tab === 'card'}>
-          <SectionCard title="Карточка">
-            <div className="space-y-4">
-              <DeviceTypePhotosReadonly
-                modelId={watchedModelId}
-                modificationId={watchedModificationId}
-              />
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <DeviceClassificationFields form={form} parts="modification" />
-                <FormItem>
-                  <FormLabel>Гарантия</FormLabel>
-                  <div className="flex h-9 w-full min-w-0 items-center gap-2 overflow-hidden rounded-md border border-input bg-muted px-3 text-sm shadow-xs dark:bg-input/30">
-                    <WarrantyBadge warranty={device.warranty} />
-                    {device.warranty ? (
-                      <span className="truncate text-muted-foreground">
-                        {formatDate(device.warranty.startsOn)} — {formatDate(device.warranty.endsOn)}
-                      </span>
-                    ) : null}
-                  </div>
-                </FormItem>
-              </div>
-
-              <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                <Info label="Создан" value={formatDateTime(device.createdAt)} />
-                <Info label="Обновлён" value={formatDateTime(device.updatedAt)} />
-              </dl>
-            </div>
-          </SectionCard>
-        </KeepAliveTab>
-      </form>
-    </Form>
-  )
-}
-
 function WarrantiesSection({ warranties }: { warranties: DeviceWarranty[] }) {
   return (
     <SectionCard title="Гарантии" description="Текущие и прошлые периоды. Статус считается на сервере.">
@@ -603,14 +488,5 @@ function WarrantiesSection({ warranties }: { warranties: DeviceWarranty[] }) {
         </ul>
       )}
     </SectionCard>
-  )
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 font-medium">{value || '—'}</dd>
-    </div>
   )
 }

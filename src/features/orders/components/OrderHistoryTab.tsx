@@ -50,7 +50,7 @@ export function OrderHistoryTab({ orderId }: OrderHistoryTabProps) {
               )}
               <p className="text-xs text-muted-foreground">
                 {orderJournalEventTypeLabel(event.eventType, event.summary)}
-                {' · '}
+                {', '}
                 {formatDateTime(event.createdAt)}
                 {actorLine(event.actorName, event.payload)}
               </p>
@@ -79,5 +79,5 @@ function actorLine(actorName: string, payload: Json) {
       ? payload.actor_name
       : ''
   const name = actorName || fromPayload
-  return name ? ` · ${name}` : ''
+  return name ? `, ${name}` : ''
 }

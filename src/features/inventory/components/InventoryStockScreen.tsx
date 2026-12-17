@@ -330,7 +330,7 @@ export function InventoryStockScreen() {
             ) : (
               items.map((row) => {
                 const selected = selectedIds.includes(row.id)
-                const meta = [row.code, row.article, row.barcode].filter(Boolean).join(' · ')
+                const meta = [row.code, row.article, row.barcode].filter(Boolean).join(', ')
                 return (
                   <article
                     key={row.id}

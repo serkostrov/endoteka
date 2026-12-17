@@ -39,6 +39,10 @@ type CreateTaskDialogProps = {
   presetOrderId?: string
   presetOrderNumber?: string
   presetContext?: TaskContext
+  /** К чему относится задача, кроме заказа: «К технической документации GIF-H180». */
+  presetTarget?: string
+  /** Задача создана (id) — например, записать её в историю документации. */
+  onCreated?: (taskId: string) => Promise<void>
 }
 
 export function CreateTaskDialog({
@@ -47,9 +51,13 @@ export function CreateTaskDialog({
   presetOrderId,
   presetOrderNumber,
   presetContext = 'order',
+  presetTarget,
+  onCreated,
 }: CreateTaskDialogProps) {
   const linkedLabel =
-    presetContext === 'assembly' && presetOrderNumber
+    presetTarget
+      ? `${presetTarget}.`
+      : presetContext === 'assembly' && presetOrderNumber
       ? `К сборке заказа ${presetOrderNumber}.`
       : presetOrderNumber
         ? `К заказу ${presetOrderNumber}.`
@@ -67,6 +75,8 @@ export function CreateTaskDialog({
             presetOrderId={presetOrderId}
             presetOrderNumber={presetOrderNumber}
             presetContext={presetContext}
+            presetTarget={presetTarget}
+            onCreated={onCreated}
             onOpenChange={onOpenChange}
           />
         ) : null}
@@ -79,15 +89,19 @@ function CreateTaskForm({
   presetOrderId,
   presetOrderNumber,
   presetContext,
+  presetTarget,
+  onCreated,
   onOpenChange,
 }: {
   presetOrderId?: string
   presetOrderNumber?: string
   presetContext: TaskContext
+  presetTarget?: string
+  onCreated?: (taskId: string) => Promise<void>
   onOpenChange: (open: boolean) => void
 }) {
   const user = useCurrentUser()
-  const canPickOrder = useHasPermission(Permission.OrdersRead) && !presetOrderId
+  const canPickOrder = useHasPermission(Permission.OrdersRead) && !presetOrderId && !presetTarget
   const create = useCreateTask()
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -109,7 +123,7 @@ function CreateTaskForm({
     if (!trimmed) {
       throw new Error('Укажите задачу')
     }
-    await create.mutateAsync({
+    const taskId = await create.mutateAsync({
       title: trimmed,
       body: body.trim(),
       assigneeId: assigneeId === TASK_ASSIGNEE_NONE ? null : assigneeId,
@@ -119,6 +133,8 @@ function CreateTaskForm({
       context: presetContext,
     })
     toast.success('Задача создана')
+    // Сама задача уже есть: ошибка записи в историю не должна создать её второй раз.
+    await onCreated?.(taskId).catch((error: unknown) => toast.error(getErrorMessage(error)))
   }
 
   async function submit() {
@@ -186,7 +202,7 @@ function CreateTaskForm({
         </p>
       ) : canPickOrder ? (
         <div className="space-y-2">
-          <Label>Заказы{orders.length > 1 ? ` · ${orders.length}` : ''}</Label>
+          <Label>Заказы{orders.length > 1 ? ` (${orders.length})` : ''}</Label>
           <TaskOrdersPicker orders={orders} onChange={setOrders} />
         </div>
       ) : null}

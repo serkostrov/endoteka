@@ -56,7 +56,7 @@ export function itemLabelMetaLine(item: Pick<PrintableItemLabel, 'code' | 'artic
   if (item.article) {
     parts.push(`Арт. ${item.article}`)
   }
-  return parts.join(' · ')
+  return parts.join(', ')
 }
 
 function escapeHtml(value: string) {

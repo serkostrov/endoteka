@@ -62,11 +62,20 @@ const DEBOUNCE_MS = Math.max(INVENTORY_SEARCH_DEBOUNCE_MS, SERVICE_SEARCH_DEBOUN
 const FOLDER_SERVICES = 'services'
 const FOLDER_PRODUCTS = 'products'
 
-export function OrderWorkCompositionSearch({ orderId }: { orderId: string }) {
+export function OrderWorkCompositionSearch({
+  orderId,
+  recommended = false,
+}: {
+  orderId: string
+  /** Добавляем в рекомендованный ремонт: со склада ничего не списывается, поле «Мастер» не нужно. */
+  recommended?: boolean
+}) {
   const inputId = useId()
   const orderQuery = useOrder(orderId)
   const rights = useOrderRights(orderQuery.data)
-  const canWriteOff = useHasPermission(Permission.InventoryWriteOff) && rights.canEditWork
+  const mayWriteOff = useHasPermission(Permission.InventoryWriteOff)
+  const mayReadStock = useHasPermission(Permission.InventoryRead)
+  const canWriteOff = (recommended ? mayReadStock : mayWriteOff) && rights.canEditWork
   const canCreateItem = useHasPermission(Permission.InventoryReceive) && rights.canEditWork
   const canUpdateOrder = rights.canEditWork
   const updateOrder = useUpdateOrder(orderId)
@@ -302,10 +311,10 @@ export function OrderWorkCompositionSearch({ orderId }: { orderId: string }) {
 
   return (
     <>
-      <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(11rem,14rem)] md:items-end">
+      <div className={cn('grid gap-2 md:items-end', !recommended && 'md:grid-cols-[minmax(0,1fr)_minmax(11rem,14rem)]')}>
         <div className="space-y-1">
           <Label htmlFor={inputId} className="text-[11px] font-medium text-muted-foreground">
-            Работа, услуга или товар
+            {recommended ? 'Добавить в рекомендованный ремонт' : 'Работа, услуга или товар'}
           </Label>
           <SearchSuggestOverlay
             open={showPanel}
@@ -359,7 +368,7 @@ export function OrderWorkCompositionSearch({ orderId }: { orderId: string }) {
                                     const index = flatSuggestions.findIndex((row) => row.id === id)
                                     const meta = [item.code, item.article].filter(Boolean).join(' ')
                                     const stock = `ост. ${formatQuantity(item.stockQuantity)} ${item.unitName || 'шт'}`
-                                    const outOfStock = item.stockQuantity < 1
+                                    const outOfStock = !recommended && item.stockQuantity < 1
                                     return (
                                       <SuggestRow
                                         key={id}
@@ -508,6 +517,7 @@ export function OrderWorkCompositionSearch({ orderId }: { orderId: string }) {
           </SearchSuggestOverlay>
         </div>
 
+        {recommended ? null : (
         <div className="space-y-1">
           <Label className="text-[11px] font-medium text-muted-foreground">Мастер</Label>
           <Select
@@ -540,6 +550,7 @@ export function OrderWorkCompositionSearch({ orderId }: { orderId: string }) {
             </SelectContent>
           </Select>
         </div>
+        )}
       </div>
 
       <CreateServiceTemplateDialog

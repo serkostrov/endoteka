@@ -61,7 +61,7 @@ export function CustomerLinksSection({ customer, canEdit }: { customer: Customer
 
   return (
     <SectionCard
-      title={`${title}${links.length ? ` · ${links.length}` : ''}`}
+      title={`${title}${links.length ? ` (${links.length})` : ''}`}
       actions={
         canEdit && editing !== NEW ? (
           <Button type="button" size="sm" variant="outline" onClick={() => setEditing(NEW)}>
@@ -100,7 +100,7 @@ export function CustomerLinksSection({ customer, canEdit }: { customer: Customer
                   {link.role ? <RoleTag>{link.role}</RoleTag> : null}
                 </span>
                 <span className="text-[12.5px] break-words text-[#495057]">
-                  {[link.otherPhone, link.otherCity].filter(Boolean).join(' · ') || '—'}
+                  {[link.otherPhone, link.otherCity].filter(Boolean).join(', ') || '—'}
                 </span>
               </div>
               {canEdit ? (
@@ -280,7 +280,7 @@ function LinkTargetSearch({
                     >
                       <span className="font-medium">{item.name}</span>
                       <span className="text-xs text-muted-foreground">
-                        {[isOrg && item.inn ? `ИНН ${item.inn}` : item.phone, item.city].filter(Boolean).join(' · ') || '—'}
+                        {[isOrg && item.inn ? `ИНН ${item.inn}` : item.phone, item.city].filter(Boolean).join(', ') || '—'}
                       </span>
                     </button>
                   </li>

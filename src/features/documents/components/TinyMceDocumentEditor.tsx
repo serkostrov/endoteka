@@ -294,7 +294,7 @@ function syncPageGuides(editor: TinyMCEEditor, pageSize: PageSize, margins: Page
   const pageMm = isLabel ? 40 : 297
   const gapMm = isLabel ? 10 : 18
   const pageWmm = isLabel ? 58 : 210
-  const formatLabel = isLabel ? 'Этикетка 58×40 мм' : 'A4 · 210×297 мм'
+  const formatLabel = isLabel ? 'Этикетка 58×40 мм' : 'A4, 210×297 мм'
 
   const root = doc.documentElement
   root.style.position = 'relative'

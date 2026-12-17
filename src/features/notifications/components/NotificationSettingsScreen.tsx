@@ -248,11 +248,11 @@ export function NotificationSettingsScreen() {
                 {admin?.failedDeliveries.map((item) => (
                   <li key={item.id} className="rounded-md border px-3 py-2 text-sm">
                     <p className="font-medium">
-                      {item.title} · {item.channel} · {item.recipientName}
+                      {item.title}, {item.channel}, {item.recipientName}
                     </p>
                     <p className="text-destructive">{item.error || 'Ошибка доставки'}</p>
                     <p className="text-xs text-muted-foreground">
-                      {formatDateTime(item.createdAt)} · попыток {item.attempts}
+                      {formatDateTime(item.createdAt)}, попыток {item.attempts}
                     </p>
                   </li>
                 ))}

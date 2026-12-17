@@ -1,4 +1,4 @@
-import { ChevronUp, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ChevronUp, LogOut, PanelLeftClose, PanelLeftOpen, UserX } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 
@@ -40,15 +40,17 @@ export function AppSidebar({ groups, collapsed, onNavigate, onToggleCollapsed }:
   const displayName = user?.fullName || user?.email || 'Пользователь'
   const initials = getInitials(displayName)
   const canReadNotifications = useHasPermission(Permission.NotificationsRead)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState<string | null>(null)
 
-  async function handleSignOut() {
+  async function handleSignOut(forget: boolean) {
     setSignOutError(null)
     setIsSigningOut(true)
 
     try {
-      await signOut()
+      await signOut({ forget })
+      window.location.assign(routes.login)
     } catch (error) {
       setSignOutError(getErrorMessage(error))
       setIsSigningOut(false)
@@ -137,7 +139,7 @@ export function AppSidebar({ groups, collapsed, onNavigate, onToggleCollapsed }:
           collapsed ? 'flex flex-col items-center gap-1 p-1' : 'flex items-center gap-1 p-2',
         )}
       >
-        <DropdownMenu>
+        <DropdownMenu open={accountMenuOpen} onOpenChange={setAccountMenuOpen}>
           <DropdownMenuTrigger asChild>
             {collapsed ? (
               <button
@@ -180,7 +182,7 @@ export function AppSidebar({ groups, collapsed, onNavigate, onToggleCollapsed }:
               </div>
             </div>
             <DropdownMenuSeparator className="my-1.5" />
-            <AccountSwitcherItems />
+            <AccountSwitcherItems onDone={() => setAccountMenuOpen(false)} />
             <DropdownMenuSeparator className="my-1.5" />
             {signOutError ? <p className="text-destructive px-2 py-1.5 text-xs">{signOutError}</p> : null}
             <DropdownMenuItem
@@ -188,11 +190,23 @@ export function AppSidebar({ groups, collapsed, onNavigate, onToggleCollapsed }:
               className="rounded-md"
               onSelect={(event) => {
                 event.preventDefault()
-                void handleSignOut()
+                void handleSignOut(false)
               }}
             >
               <LogOut className="size-4" />
               {isSigningOut ? 'Выход…' : 'Выйти'}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={isSigningOut}
+              className="rounded-md"
+              title="На этом компьютере снова понадобится пароль"
+              onSelect={(event) => {
+                event.preventDefault()
+                void handleSignOut(true)
+              }}
+            >
+              <UserX className="size-4" />
+              Выйти и забыть
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

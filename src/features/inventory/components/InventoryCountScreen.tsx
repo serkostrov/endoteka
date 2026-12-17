@@ -555,7 +555,7 @@ function CountActualInput({
 }
 
 function lineSubtitle(line: { itemCode: string; itemArticle: string; itemBarcode?: string }) {
-  return [line.itemCode, line.itemArticle, line.itemBarcode].filter(Boolean).join(' · ')
+  return [line.itemCode, line.itemArticle, line.itemBarcode].filter(Boolean).join(', ')
 }
 
 function CountLinesTable({
@@ -789,7 +789,7 @@ function CountStatementTable({
         </TableHeader>
         <TableBody>
           {lines.map((line, index) => {
-            const subtitle = [line.itemCode, line.itemArticle, actorName].filter(Boolean).join(' · ')
+            const subtitle = [line.itemCode, line.itemArticle, actorName].filter(Boolean).join(', ')
             return (
               <TableRow
                 key={line.id}

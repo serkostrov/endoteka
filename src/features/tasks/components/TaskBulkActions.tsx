@@ -140,7 +140,7 @@ export function TaskBulkActions({ selectedIds, tasks, onClear }: TaskBulkActions
           >
             <CheckCheck className="size-4" />
             Выполнить
-            {incompleteCount < count ? ` · ${formatInteger(incompleteCount)}` : null}
+            {incompleteCount < count ? ` (${formatInteger(incompleteCount)})` : null}
           </Button>
         ) : null}
 
@@ -154,7 +154,7 @@ export function TaskBulkActions({ selectedIds, tasks, onClear }: TaskBulkActions
           >
             <RotateCcw className="size-4" />
             В работу
-            {completedCount < count ? ` · ${formatInteger(completedCount)}` : null}
+            {completedCount < count ? ` (${formatInteger(completedCount)})` : null}
           </Button>
         ) : null}
 

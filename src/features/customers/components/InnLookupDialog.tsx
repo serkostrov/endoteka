@@ -16,6 +16,7 @@ import { invokeEdgeFunction } from '@/lib/supabase/invoke-function'
 import { cn } from '@/lib/utils'
 
 import type { OrgCardDraft } from '../services/customer-org-service'
+import { normalizeQuotes } from '@/lib/utils/quotes'
 
 type FoundParty = {
   shortName: string
@@ -84,7 +85,7 @@ export function InnLookupButton({
         key: row.key,
         label: row.label,
         before: String(draft[row.key] ?? ''),
-        after: row.pick(data.party, data.bank).trim(),
+        after: normalizeQuotes(row.pick(data.party, data.bank).trim()),
       })).filter((row) => row.after && row.after !== row.before)
       setStatus(data.party?.status ?? '')
       if (found.length === 0) {

@@ -22,8 +22,9 @@ import {
 } from '../services/customer-org-service'
 import type { Customer } from '../services/customers-service'
 import { Field, Group, KindSwitch, PhonesEditor, Row, Rows } from './CustomerOrgSections'
+import { normalizeQuotes } from '@/lib/utils/quotes'
 
-/** Под ФИО в шапке: «Врач, ООО «…» · Консультант, АО «…»». */
+/** Под ФИО в шапке: «Врач, ООО «…»; Консультант, АО «…»». */
 export function PersonWorkLine({ customerId }: { customerId: string }) {
   const links = useCustomerOrg(customerId).data?.links ?? []
   if (links.length === 0) return null
@@ -31,11 +32,11 @@ export function PersonWorkLine({ customerId }: { customerId: string }) {
     <p className="flex flex-wrap gap-x-1.5 text-[13px] text-[#495057]">
       {links.map((link, index) => (
         <span key={link.otherId}>
-          {index > 0 ? '· ' : ''}
           {link.role ? `${link.role}, ` : ''}
           <EntitySheetLink kind="customer" id={link.otherId}>
             {link.otherName}
           </EntitySheetLink>
+          {index < links.length - 1 ? ';' : ''}
         </span>
       ))}
     </p>
@@ -216,6 +217,7 @@ export function PersonDetailsSection({ customer, canEdit }: { customer: Customer
             <Textarea
               value={draft.notes}
               onChange={(event) => set('notes', event.target.value)}
+              onBlur={() => set('notes', normalizeQuotes(draft.notes))}
               rows={2}
               aria-label="Комментарий"
             />

@@ -189,7 +189,7 @@ export function OrderDeadlineHint({
 
   return (
     <span
-      title={`${formatDate(order.deadline)} · ${deadlineStateLabels[order.deadlineState]}`}
+      title={`${formatDate(order.deadline)}, ${deadlineStateLabels[order.deadlineState]}`}
       className={cn(
         'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium leading-none',
         order.deadlineState === DeadlineState.Overdue && 'bg-destructive/12 text-destructive',
@@ -229,7 +229,7 @@ export function OrderDeadlineCell({
 
   const tone = deadlineTone(order.deadlineState)
   const label = `${formatDate(order.deadline)}${
-    order.deadlineState === DeadlineState.Normal ? '' : ` · ${deadlineStateLabels[order.deadlineState]}`
+    order.deadlineState === DeadlineState.Normal ? '' : `, ${deadlineStateLabels[order.deadlineState]}`
   }`
 
   if (order.deadlineState === DeadlineState.Normal) {

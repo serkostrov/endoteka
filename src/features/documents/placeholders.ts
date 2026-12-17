@@ -323,7 +323,7 @@ export const SAMPLE_PLACEHOLDER_VALUES: Record<string, string> = {
   'item.name': 'Уплотнитель канала',
   'item.code': 'INV-000001',
   'item.article': 'ART-100',
-  'item.labelMeta': 'Код INV-000001 · Арт. ART-100',
+  'item.labelMeta': 'Код INV-000001, Арт. ART-100',
   'item.barcode': '2000000000016',
   'item.barcodeType': 'code128',
   'part.index': '1',

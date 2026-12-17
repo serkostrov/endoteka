@@ -251,7 +251,7 @@ export function InventoryWriteOffsScreen() {
                       </StatusBadge>
                     </div>
                     <p className="text-xs text-muted-foreground tabular-nums">
-                      {row.lineCount} стр. · {formatQuantity(row.totalQuantity)} ·{' '}
+                      {row.lineCount} стр., {formatQuantity(row.totalQuantity)},{' '}
                       {formatMoney(row.totalAmount)}
                     </p>
                     {canWriteOff ? (

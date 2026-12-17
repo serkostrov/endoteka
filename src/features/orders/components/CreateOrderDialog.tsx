@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { EmptyState } from '@/components/shared/EmptyState'
+import { FileDropZone } from '@/components/shared/FileDropZone'
 import { ImageHoverPreview, ImageLightbox, type ImageLightboxItem } from '@/components/shared/ImageLightbox'
 import { Button } from '@/components/ui/button'
 import { Form, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
@@ -50,7 +51,7 @@ import { useCreateOrder, usePreviewOrderNumber } from '../hooks/use-orders'
 import { orderColumnsFromBuiltin, splitOrderFieldValues } from '../lib/order-card-fields'
 import { createOrderSchema, type CreateOrderFormValues } from '../schemas'
 import { uploadOrderFile } from '../services/orders-service'
-import { OrderJournalComposer } from './OrderJournalComposer'
+import { OrderJournalComposer, type OrderJournalComposerHandle } from './OrderJournalComposer'
 
 type CreateOrderDialogProps = {
   open: boolean
@@ -109,6 +110,7 @@ function CreateOrderForm({ onOpenChange }: { onOpenChange: (open: boolean) => vo
   const afterCreateRef = useRef<AfterCreate>('close')
   const [extraValues, setExtraValues] = useState<Record<string, DynamicFieldValueData>>({})
   const [journalDrafts, setJournalDrafts] = useState<JournalDraft[]>([])
+  const composerRef = useRef<OrderJournalComposerHandle>(null)
   const journalScrollRef = useRef<HTMLDivElement>(null)
   // Как в мессенджере: новое сообщение внизу, ленту прокручиваем к нему.
   useEffect(() => {
@@ -422,90 +424,97 @@ function CreateOrderForm({ onOpenChange }: { onOpenChange: (open: boolean) => vo
           </div>
 
           <aside className="flex h-96 shrink-0 flex-col border-t bg-background lg:h-auto lg:w-96 lg:border-t-0 lg:border-l xl:w-[440px]">
-            <div className="px-4 pt-4 pb-2">
-              <p className="text-lg font-bold leading-tight">История</p>
-              <p className="text-[13px] text-muted-foreground">Сообщения и файлы сохранятся вместе с заказом</p>
-            </div>
-            <div ref={journalScrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-              {journalDrafts.length === 0 ? (
-                <EmptyState
-                  className="border-0 bg-transparent py-8"
-                  title="Событий нет"
-                  description="Напишите событие или прикрепите фото — сохранится после создания заказа."
-                />
-              ) : (
-                <div className="flex flex-col gap-3">
-                  {[...journalDrafts].reverse().map((entry) => (
-                    <div key={entry.id} className="flex items-end gap-2 pr-6">
-                      <DraftAvatar name={user?.fullName ?? ''} url={user?.avatarUrl ?? null} />
-                      <div className="flex min-w-0 flex-col gap-1">
-                        <div className="relative min-w-0 rounded-[16px_16px_16px_4px] bg-card px-3.5 py-2.5 shadow-[0_1px_2px_rgba(33,37,41,.06)]">
-                          {entry.kind === 'comment' ? (
-                            <p className="text-[14.5px] leading-snug whitespace-pre-wrap break-words">{entry.body}</p>
-                          ) : (
-                            <DraftAttachmentBatch files={entry.files} />
-                          )}
-                          <button
-                            type="button"
-                            className="absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full border bg-card text-muted-foreground opacity-70 shadow-sm hover:text-foreground hover:opacity-100"
-                            aria-label="Удалить запись"
-                            onClick={() => {
-                              setJournalDrafts((current) => {
-                                const next = current.filter((item) => item.id !== entry.id)
-                                if (entry.kind === 'attachments') {
-                                  for (const file of entry.files) {
-                                    if (file.previewUrl) {
-                                      URL.revokeObjectURL(file.previewUrl)
+            <FileDropZone
+              enabled={!create.isPending}
+              onFiles={(files) => composerRef.current?.addFiles(files)}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <div className="px-4 pt-4 pb-2">
+                <p className="text-lg font-bold leading-tight">История</p>
+                <p className="text-[13px] text-muted-foreground">Сообщения и файлы сохранятся вместе с заказом</p>
+              </div>
+              <div ref={journalScrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+                {journalDrafts.length === 0 ? (
+                  <EmptyState
+                    className="border-0 bg-transparent py-8"
+                    title="Событий нет"
+                    description="Напишите событие или прикрепите фото — сохранится после создания заказа."
+                  />
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {[...journalDrafts].reverse().map((entry) => (
+                      <div key={entry.id} className="flex items-end gap-2 pr-6">
+                        <DraftAvatar name={user?.fullName ?? ''} url={user?.avatarUrl ?? null} />
+                        <div className="flex min-w-0 flex-col gap-1">
+                          <div className="relative min-w-0 rounded-[16px_16px_16px_4px] bg-card px-3.5 py-2.5 shadow-[0_1px_2px_rgba(33,37,41,.06)]">
+                            {entry.kind === 'comment' ? (
+                              <p className="text-[14.5px] leading-snug whitespace-pre-wrap break-words">{entry.body}</p>
+                            ) : (
+                              <DraftAttachmentBatch files={entry.files} />
+                            )}
+                            <button
+                              type="button"
+                              className="absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full border bg-card text-muted-foreground opacity-70 shadow-sm hover:text-foreground hover:opacity-100"
+                              aria-label="Удалить запись"
+                              onClick={() => {
+                                setJournalDrafts((current) => {
+                                  const next = current.filter((item) => item.id !== entry.id)
+                                  if (entry.kind === 'attachments') {
+                                    for (const file of entry.files) {
+                                      if (file.previewUrl) {
+                                        URL.revokeObjectURL(file.previewUrl)
+                                      }
                                     }
                                   }
-                                }
-                                return next
-                              })
-                            }}
-                          >
-                            <X className="size-3" />
-                          </button>
+                                  return next
+                                })
+                              }}
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </div>
+                          <span className="pl-1 text-[11px] text-muted-foreground tabular-nums">
+                            {toDate(entry.createdAt) ? format(toDate(entry.createdAt) as Date, 'HH:mm') : ''}
+                          </span>
                         </div>
-                        <span className="pl-1 text-[11px] text-muted-foreground tabular-nums">
-                          {toDate(entry.createdAt) ? format(toDate(entry.createdAt) as Date, 'HH:mm') : ''}
-                        </span>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <OrderJournalComposer
-              disabled={create.isPending}
-              hint="Сохранится вместе с заказом."
-              onSubmit={({ text, files }) => {
-                const createdAt = new Date().toISOString()
-                const next: JournalDraft[] = []
+                    ))}
+                  </div>
+                )}
+              </div>
+              <OrderJournalComposer
+                ref={composerRef}
+                disabled={create.isPending}
+                hint="Сохранится вместе с заказом."
+                onSubmit={({ text, files }) => {
+                  const createdAt = new Date().toISOString()
+                  const next: JournalDraft[] = []
 
-                if (files.length > 0) {
-                  next.push({
-                    id: crypto.randomUUID(),
-                    kind: 'attachments',
-                    files: files.map((file) => ({
-                      file,
-                      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
-                    })),
-                    createdAt,
-                  })
-                }
+                  if (files.length > 0) {
+                    next.push({
+                      id: crypto.randomUUID(),
+                      kind: 'attachments',
+                      files: files.map((file) => ({
+                        file,
+                        previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+                      })),
+                      createdAt,
+                    })
+                  }
 
-                if (text) {
-                  next.push({
-                    id: crypto.randomUUID(),
-                    kind: 'comment',
-                    body: text,
-                    createdAt,
-                  })
-                }
+                  if (text) {
+                    next.push({
+                      id: crypto.randomUUID(),
+                      kind: 'comment',
+                      body: text,
+                      createdAt,
+                    })
+                  }
 
-                setJournalDrafts((current) => [...next.reverse(), ...current])
-              }}
-            />
+                  setJournalDrafts((current) => [...next.reverse(), ...current])
+                }}
+              />
+            </FileDropZone>
           </aside>
         </div>
 

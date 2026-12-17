@@ -30,7 +30,7 @@ import { TaskAssigneeSelect } from './TaskAssigneeSelect'
 import { TaskCompleteControl } from './TaskCompleteControl'
 import { TaskDeleteControl } from './TaskDeleteControl'
 import { useUpdateTask } from '../hooks/use-tasks'
-import { formatTaskDueDate, isTaskOverdue, type Task } from '../services/tasks-service'
+import { formatTaskDueDate, isTaskOverdue, taskDocsLabel, type Task } from '../services/tasks-service'
 
 export function TaskDetailView({
   task,
@@ -121,12 +121,17 @@ function TaskBody({
               {task.context === 'assembly' ? 'Сборка заказа' : 'Заказ'} {task.orderNumber}
             </span>
           )
-        ) : (
+        ) : task.docs ? null : (
           <span className="text-muted-foreground">Без заказа</span>
         )}
+        {task.docs ? (
+          <EntitySheetLink kind={task.docs.sheet} id={task.docs.id} className="text-primary hover:underline">
+            {taskDocsLabel(task.docs)}
+          </EntitySheetLink>
+        ) : null}
         <span className="text-muted-foreground">
           {task.createdByName ? `Создал ${task.createdByName}` : 'Создана'}
-          {` · ${formatDateTime(task.createdAt)}`}
+          {`, ${formatDateTime(task.createdAt)}`}
         </span>
         {task.completedAt ? (
           <span className="text-muted-foreground">Выполнена {formatDateTime(task.completedAt)}</span>

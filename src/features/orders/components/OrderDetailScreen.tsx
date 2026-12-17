@@ -38,6 +38,7 @@ import { OrderOverviewTab } from './OrderOverviewTab'
 import { OrderPrintMenu } from './OrderPrintMenu'
 import { OrderStatusMenu } from './OrderStatusActions'
 import { useDeleteOrder, useOrder } from '../hooks/use-orders'
+import { useRecommendedTotal } from '../hooks/use-recommended'
 import { useOrderRights } from '../hooks/use-order-rights'
 import {
   OrderCardSaveProvider,
@@ -247,7 +248,7 @@ function OrderDetailCard({
                 </div>
               </div>
 
-              <OrderCardFooter />
+              <OrderCardFooter orderId={order.id} />
             </div>
 
             <aside
@@ -300,11 +301,12 @@ function OrderDetailCard({
   )
 }
 
-function OrderCardFooter() {
+function OrderCardFooter({ orderId }: { orderId: string }) {
   const { seePrices } = useOrderRights()
   const cardSave = useOrderCardSave()
   const workDraft = useOrderWorkCompositionDraftOptional()
-  const total = workDraft?.total ?? 0
+  const recommended = useRecommendedTotal(orderId)
+  const total = (workDraft?.total ?? 0) + recommended.added
   const showSave = Boolean(cardSave && (cardSave.dirty || cardSave.saving))
 
   return (
@@ -326,7 +328,9 @@ function OrderCardFooter() {
       </div>
       {seePrices ? (
         <p className="shrink-0 text-sm">
-          <span className="text-muted-foreground">Итого </span>
+          <span className="text-muted-foreground">
+            {recommended.hasLines ? `${recommended.approved ? 'Рекомендованный' : 'Минимальный'} ремонт, итого ` : 'Итого '}
+          </span>
           <span className="font-semibold">{formatMoney(total)} ₽</span>
         </p>
       ) : null}

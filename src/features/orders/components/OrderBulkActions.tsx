@@ -3,7 +3,6 @@ import { ChevronDown, Printer, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { DatePicker } from '@/components/shared/DatePicker'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -22,7 +21,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Label } from '@/components/ui/label'
 import { useCurrentUser, useHasPermission } from '@/features/auth'
 import { useWarrantyDefaults } from '@/features/devices/hooks/use-devices'
 import { useCreateDocument, useDocumentTemplates } from '@/features/documents/hooks/use-documents'
@@ -35,6 +33,7 @@ import { deferOpenModal } from '@/lib/ui/release-body-pointer-events'
 import { formatInteger } from '@/lib/utils/number'
 
 import { useDeleteOrder, useMoveOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
+import { useRepairChoice } from '../hooks/use-repair-choice'
 import {
   formatCourierPhone,
   printCourierRouteSheet,
@@ -42,6 +41,7 @@ import {
 import { groupStatusCatalog, statusCatalogBadgeStyle, type OrderStatusCatalogItem } from '../lib/status-catalog'
 import { getOrdersCourierRouteRows } from '../services/orders-service'
 import { printTemplatesStorageKey, readLastTemplates, saveLastTemplates } from '../lib/print-template-memory'
+import { WarrantyPeriodFields } from './WarrantyPeriodFields'
 
 type OrderBulkActionsProps = {
   selectedIds: string[]
@@ -59,6 +59,7 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
 
   const deleteOrder = useDeleteOrder()
   const moveStatus = useMoveOrderStatus()
+  const { askRepairChoice, repairChoiceDialog } = useRepairChoice()
   const catalogQuery = useOrderStatusCatalog()
   const templatesQuery = useDocumentTemplates('all', '')
   const createDoc = useCreateDocument()
@@ -120,6 +121,9 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
   async function applyStatus(status: OrderStatusCatalogItem, warranty?: { start: string; end: string } | null) {
     setStatusPending(true)
     try {
+      if (!(await askRepairChoice(selectedIds, status))) {
+        return
+      }
       for (const orderId of selectedIds) {
         await moveStatus.mutateAsync({
           orderId,
@@ -389,6 +393,7 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
         </DialogContent>
       </Dialog>
 
+      {repairChoiceDialog}
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
@@ -434,26 +439,7 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
         onConfirm={() => void confirmStatus()}
       >
         {isIssue ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="bulk-warranty-start">Начало гарантии</Label>
-              <DatePicker
-                id="bulk-warranty-start"
-                value={warrantyStart}
-                allowClear={false}
-                onChange={(next) => setWarrantyDraft({ start: next, end: warrantyEnd })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="bulk-warranty-end">Окончание гарантии</Label>
-              <DatePicker
-                id="bulk-warranty-end"
-                value={warrantyEnd}
-                allowClear={false}
-                onChange={(next) => setWarrantyDraft({ start: warrantyStart, end: next })}
-              />
-            </div>
-          </div>
+          <WarrantyPeriodFields start={warrantyStart} end={warrantyEnd} onChange={setWarrantyDraft} />
         ) : null}
       </ConfirmDialog>
     </>

@@ -254,7 +254,7 @@ export function ImageLightbox({
             />
             <p className="mt-3 max-w-full truncate px-8 text-center text-sm text-white">
               {title}
-              {canNavigate ? ` · ${index + 1} / ${items.length}` : ''}
+              {canNavigate ? ` (${index + 1} из ${items.length})` : ''}
             </p>
             {canNavigate ? (
               <div className="mt-3 flex max-w-[min(92vw,40rem)] gap-1.5 overflow-x-auto px-2 pb-1">
@@ -526,7 +526,7 @@ export function ImageGalleryGrid({
           <div className="min-w-0">
             <DialogTitle className="truncate text-base font-semibold">
               {title}
-              {items.length > 0 ? ` · ${items.length}` : ''}
+              {items.length > 0 ? ` (${items.length})` : ''}
             </DialogTitle>
             <DialogDescription className="sr-only">
               Выберите фото, чтобы открыть крупно.

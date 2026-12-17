@@ -253,7 +253,8 @@ export async function listOrders(filters: OrderListFilters): Promise<OrderListRe
     .select('*', { count: 'exact' })
     .order(column, { ascending: filters.direction === 'asc', nullsFirst: false })
 
-  const term = sanitizeSearch(filters.search)
+  // Любая кавычка в запросе подходит к любой в названии: ООО "Ром… найдёт ООО «Ром…
+  const term = sanitizeSearch(filters.search).replace(/["“”„‟«»]/g, '_')
   if (term) {
     query = query.or(
       `number.ilike.%${term}%,customer_name.ilike.%${term}%,serial_number.ilike.%${term}%,device_label.ilike.%${term}%`,
@@ -632,7 +633,8 @@ export async function addOrderAttachmentUrl(orderId: string, url: string, captio
   }
 }
 
-function resolveOrderUploadMime(file: File): string {
+/** Формат файла для истории заказа и сборки; ошибка, если такой не принимаем. */
+export function resolveOrderUploadMime(file: File): string {
   const type = file.type.trim().toLowerCase()
   if (ORDER_FILE_MIME_TYPES.includes(type)) {
     return type === 'image/jpg' ? 'image/jpeg' : type

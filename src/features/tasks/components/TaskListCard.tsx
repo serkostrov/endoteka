@@ -1,4 +1,4 @@
-import { Calendar, Link2, Pencil, User } from 'lucide-react'
+import { Calendar, FileText, Link2, Pencil, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { EntitySheetLink } from '@/components/shared/EntitySheetLink'
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 
 import { TaskCompleteControl } from './TaskCompleteControl'
 import { TaskDeleteControl } from './TaskDeleteControl'
-import { taskDueHint, type TaskListItem } from '../services/tasks-service'
+import { taskDocsLabel, taskDueHint, type TaskListItem } from '../services/tasks-service'
 
 type TaskListCardProps = {
   task: TaskListItem
@@ -121,10 +121,20 @@ export function TaskListCard({ task, onOpen, selected, onSelectedChange }: TaskL
               <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 {task.context === 'assembly' ? `Сборка ${order.number}` : order.number}
-                {order.customerName ? ` · ${order.customerName}` : ''}
+                {order.customerName ? `, ${order.customerName}` : ''}
               </span>
             </EntitySheetLink>
           ))}
+          {task.docs ? (
+            <EntitySheetLink
+              kind={task.docs.sheet}
+              id={task.docs.id}
+              className="inline-flex max-w-full items-center gap-1 truncate text-primary hover:underline"
+            >
+              <FileText className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{taskDocsLabel(task.docs)}</span>
+            </EntitySheetLink>
+          ) : null}
           <span className="inline-flex min-w-0 items-center gap-1 truncate">
             <User className="size-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">

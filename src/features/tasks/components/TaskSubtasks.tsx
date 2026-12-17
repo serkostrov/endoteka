@@ -1,5 +1,5 @@
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { useCurrentUser, useHasPermission } from '@/features/auth'
@@ -16,11 +16,11 @@ type TaskRef = { id: string; assigneeId: string | null; createdBy: string | null
 const capClass = 'text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase'
 
 /**
- * Описание задачи + подзадачи (вариант B).
+ * Описание задачи (его рисует карточка) + подзадачи (вариант B).
  * Блок прогресса справа от описания появляется, только когда у задачи есть подзадачи;
  * без подзадач описание занимает всю ширину.
  */
-export function TaskDescriptionAndSubtasks({ task, body }: { task: TaskRef; body: string }) {
+export function TaskDescriptionAndSubtasks({ task, description }: { task: TaskRef; description: ReactNode }) {
   const user = useCurrentUser()
   const canUpdate = useHasPermission(Permission.TasksUpdate)
   const canManageOthers = useHasPermission(Permission.TasksManageOthers)
@@ -42,11 +42,7 @@ export function TaskDescriptionAndSubtasks({ task, body }: { task: TaskRef; body
       <div className={cn('grid gap-5', hasSubtasks && 'xl:grid-cols-[minmax(0,1fr)_260px]')}>
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className={capClass}>Описание</span>
-          {body ? (
-            <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap text-[#212529]">{body}</p>
-          ) : (
-            <p className="text-sm text-muted-foreground">Описания нет.</p>
-          )}
+          {description}
         </div>
         {hasSubtasks ? <ProgressCard done={done} total={subtasks.length} percent={percent} /> : null}
       </div>

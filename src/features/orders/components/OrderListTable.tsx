@@ -518,7 +518,7 @@ function OrderListCard({
           ) : null}
           <p className="truncate text-muted-foreground" title={order.deviceLabel || undefined}>
             {order.deviceLabel || '—'}
-            {serial ? ` · ${serial}` : ''}
+            {serial ? `, ${serial}` : ''}
           </p>
           <p className={cn('truncate', order.responsibleName ? 'text-muted-foreground' : 'text-[#B45309]')}>
             {order.responsibleName || 'Не назначен'}

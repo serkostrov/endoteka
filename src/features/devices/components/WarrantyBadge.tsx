@@ -21,7 +21,7 @@ export function WarrantyBadge({ warranty }: { warranty: DeviceWarranty | null })
 
   return (
     <StatusBadge tone={warrantyTone(warranty.status)}>
-      {`${warrantyStatusLabels[warranty.status]} · до ${formatDate(warranty.endsOn)}`}
+      {`${warrantyStatusLabels[warranty.status]} до ${formatDate(warranty.endsOn)}`}
     </StatusBadge>
   )
 }

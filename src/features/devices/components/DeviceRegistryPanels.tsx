@@ -185,7 +185,7 @@ export function DeviceRegistryPanels({
             <h2 className="text-xl font-bold">
               {title}{' '}
               <span className="font-medium text-muted-foreground">
-                · {shownCount} {devicesWord(shownCount)}
+                ({shownCount} {devicesWord(shownCount)})
               </span>
             </h2>
           </div>
@@ -229,7 +229,7 @@ export function DeviceRegistryPanels({
                     <th scope="col" className="border-b border-[#DEE2E6] px-3.5 py-2.5">Серийный номер</th>
                     <th scope="col" className="border-b border-[#DEE2E6] px-3.5 py-2.5">Модель / модификация</th>
                     {showGroupColumn ? (
-                      <th scope="col" className="border-b border-[#DEE2E6] px-3.5 py-2.5">Группа · бренд</th>
+                      <th scope="col" className="border-b border-[#DEE2E6] px-3.5 py-2.5">Группа, бренд</th>
                     ) : null}
                     <th scope="col" className="border-b border-[#DEE2E6] px-3.5 py-2.5">Гарантия</th>
                     <th scope="col" className="border-b border-[#DEE2E6] px-3.5 py-2.5 text-right">Обновлён</th>
@@ -375,11 +375,11 @@ function DeviceTableRow({
       </td>
       <td className="border-b border-[#EDEFF2] px-3.5 py-2.5">
         {model[0] || '—'}
-        {model[1] ? <span className="text-muted-foreground"> · {model[1]}</span> : null}
+        {model[1] ? <span className="text-muted-foreground"> {model[1]}</span> : null}
       </td>
       {showGroup ? (
         <td className="border-b border-[#EDEFF2] px-3.5 py-2.5 text-[13px] text-muted-foreground">
-          {[device.groupName, device.brandName].filter((value) => value.trim()).join(' · ') || '—'}
+          {[device.groupName, device.brandName].filter((value) => value.trim()).join(' ') || '—'}
         </td>
       ) : null}
       <td className="border-b border-[#EDEFF2] px-3.5 py-2.5 text-[13px]">

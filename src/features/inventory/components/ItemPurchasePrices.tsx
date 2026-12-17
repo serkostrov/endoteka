@@ -61,7 +61,7 @@ export function ItemPurchasePrices({
         <p className="text-[13.5px]">
           <span className="font-semibold tabular-nums">{rub(last.purchasePrice)}</span>
           <span className="ml-2 text-muted-foreground">
-            {[formatDate(last.receiptDate), last.supplier].filter(Boolean).join(' · ')}
+            {[formatDate(last.receiptDate), last.supplier].filter(Boolean).join(', ')}
           </span>
         </p>
       ) : (
@@ -109,7 +109,7 @@ function PriceLine({ points }: { points: InventoryBatch[] }) {
             key={row.id}
             className="absolute -translate-x-1/2 -translate-y-1/2 p-2"
             style={{ left: `${x}%`, top: `${y}%` }}
-            title={[formatDate(row.receiptDate), row.supplier, rub(row.purchasePrice)].filter(Boolean).join(' · ')}
+            title={[formatDate(row.receiptDate), row.supplier, rub(row.purchasePrice)].filter(Boolean).join(', ')}
           >
             <span className="block size-2.5 rounded-full bg-[#0B63B3] ring-2 ring-card" />
             <span className="absolute bottom-full left-1/2 -translate-x-1/2 text-[13px] leading-none font-semibold whitespace-nowrap tabular-nums">

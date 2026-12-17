@@ -10,9 +10,9 @@ import { getErrorMessage } from '@/lib/errors'
 import { getInitials } from '@/lib/utils/initials'
 import { cn } from '@/lib/utils'
 
-import { removeSavedAccount, type SavedAccount } from '../account-locker'
+import type { SavedAccount } from '../account-locker'
 import { useAuth, useSavedAccounts } from '../hooks/use-auth'
-import { addAnotherAccount, switchAccount } from '../services/auth-service'
+import { addAnotherAccount, forgetAccount, switchAccount } from '../services/auth-service'
 
 type AccountSwitcherProps = {
   onDone?: () => void
@@ -49,12 +49,10 @@ export function AccountSwitcherItems({ onDone }: AccountSwitcherProps) {
     setPendingId('add')
     try {
       await addAnotherAccount()
-      queryClient.clear()
-      onDone?.()
-      navigate(routes.login, { replace: true })
+      // Полная перезагрузка: в памяти страницы не должно остаться данных прежнего сотрудника.
+      window.location.assign(routes.login)
     } catch (error) {
       toast.error(getErrorMessage(error))
-    } finally {
       setPendingId(null)
     }
   }
@@ -73,7 +71,7 @@ export function AccountSwitcherItems({ onDone }: AccountSwitcherProps) {
               busy={pendingId === account.userId}
               disabled={Boolean(pendingId)}
               onSelect={() => void handleSwitch(account)}
-              onForget={() => removeSavedAccount(account.userId)}
+              onForget={() => void forgetAccount(account.userId)}
             />
           ))}
         </div>
@@ -208,7 +206,7 @@ export function SavedAccountsOnLogin() {
                 type="button"
                 className="text-muted-foreground hover:bg-background hover:text-destructive absolute top-1/2 right-2 hidden size-7 -translate-y-1/2 items-center justify-center rounded-md group-hover/account:flex"
                 aria-label={`Убрать ${title} из списка`}
-                onClick={() => removeSavedAccount(account.userId)}
+                onClick={() => void forgetAccount(account.userId)}
               >
                 <Trash2 className="size-3.5" />
               </button>

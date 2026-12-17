@@ -2,8 +2,6 @@ import { type DragEvent, type ReactNode, useMemo, useRef, useState } from 'react
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { DatePicker } from '@/components/shared/DatePicker'
-import { Label } from '@/components/ui/label'
 import { useWarrantyDefaults } from '@/features/devices/hooks/use-devices'
 import { orderBoardColumns } from '@/lib/constants/orders'
 import { getErrorMessage } from '@/lib/errors'
@@ -12,9 +10,11 @@ import { cn } from '@/lib/utils'
 import { OrderDeadlineHint } from './OrderBadges'
 import { OrderStatusMenu } from './OrderStatusActions'
 import { useMoveOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
+import { useRepairChoice } from '../hooks/use-repair-choice'
 import { useOrderRights } from '../hooks/use-order-rights'
 import { groupStatusCatalog, hexToRgba, isClosedStatusGroup, type OrderStatusCatalogItem } from '../lib/status-catalog'
 import type { OrderListItem } from '../services/orders-service'
+import { WarrantyPeriodFields } from './WarrantyPeriodFields'
 
 const ORDER_DRAG_TYPE = 'application/x-endoteka-order'
 
@@ -47,6 +47,7 @@ export function OrderKanbanBoard({ orders, showClosed = false, onOpenOrder }: Or
   }, [catalogQuery.data, showClosed])
   const grouped = groupOrders(orders, columns)
   const moveStatus = useMoveOrderStatus()
+  const { askRepairChoice, repairChoiceDialog } = useRepairChoice()
   const [dragOrderId, setDragOrderId] = useState<string | null>(null)
   const [overColumnId, setOverColumnId] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingMove | null>(null)
@@ -63,6 +64,9 @@ export function OrderKanbanBoard({ orders, showClosed = false, onOpenOrder }: Or
     warranty?: { start: string; end: string } | null,
   ) {
     try {
+      if (!(await askRepairChoice([order.id], status))) {
+        return
+      }
       await moveStatus.mutateAsync({
         orderId: order.id,
         statusId: status.id,
@@ -175,6 +179,7 @@ export function OrderKanbanBoard({ orders, showClosed = false, onOpenOrder }: Or
         )
       })}
 
+      {repairChoiceDialog}
       <ConfirmDialog
         open={Boolean(pending)}
         onOpenChange={(open) => {
@@ -210,26 +215,7 @@ export function OrderKanbanBoard({ orders, showClosed = false, onOpenOrder }: Or
         }}
       >
         {isIssue ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="board-warranty-start">Начало гарантии</Label>
-              <DatePicker
-                id="board-warranty-start"
-                value={warrantyStart}
-                allowClear={false}
-                onChange={(next) => setWarrantyDraft({ start: next, end: warrantyEnd })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="board-warranty-end">Окончание гарантии</Label>
-              <DatePicker
-                id="board-warranty-end"
-                value={warrantyEnd}
-                allowClear={false}
-                onChange={(next) => setWarrantyDraft({ start: warrantyStart, end: next })}
-              />
-            </div>
-          </div>
+          <WarrantyPeriodFields start={warrantyStart} end={warrantyEnd} onChange={setWarrantyDraft} />
         ) : null}
       </ConfirmDialog>
     </div>

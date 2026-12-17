@@ -1,5 +1,5 @@
 import { ArrowRight, Paperclip, Plus, SquareCheck, X } from 'lucide-react'
-import { type ChangeEvent, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -23,7 +23,18 @@ export type OrderJournalComposerSubmit = {
   files: File[]
 }
 
+/** Какие файлы можно прикрепить; по умолчанию — правила заказа. */
+export type ComposerFileRules = { accept: string; validate: (file: File) => void }
+
+const ORDER_FILE_RULES: ComposerFileRules = { accept: ORDER_FILE_ACCEPT, validate: validateOrderUploadFile }
+
+/** Добавить файлы в сообщение снаружи (перетащили в историю). Не отправляет. */
+export type OrderJournalComposerHandle = { addFiles: (files: File[]) => void }
+
 type OrderJournalComposerProps = {
+  ref?: Ref<OrderJournalComposerHandle>
+  /** null — прикреплять файлы нельзя. */
+  fileRules?: ComposerFileRules | null
   disabled?: boolean
   pending?: boolean
   hint?: string
@@ -32,6 +43,8 @@ type OrderJournalComposerProps = {
 }
 
 export function OrderJournalComposer({
+  ref,
+  fileRules = ORDER_FILE_RULES,
   disabled = false,
   pending = false,
   hint,
@@ -68,7 +81,7 @@ export function OrderJournalComposer({
     const next: File[] = [...files]
     for (const file of incoming) {
       try {
-        validateOrderUploadFile(file)
+        fileRules?.validate(file)
       } catch (error) {
         toast.error(`${file.name}: ${getErrorMessage(error)}`)
         continue
@@ -84,6 +97,15 @@ export function OrderJournalComposer({
 
     setFiles(next)
   }
+
+  useImperativeHandle(ref, () => ({
+    addFiles: (incoming) => {
+      if (busy || !fileRules) return
+      addFiles(incoming)
+      // Сразу можно дописать комментарий к файлу.
+      textareaRef.current?.focus()
+    },
+  }))
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? [])
@@ -167,12 +189,13 @@ export function OrderJournalComposer({
           <input
             ref={fileInput}
             type="file"
-            accept={ORDER_FILE_ACCEPT}
+            accept={fileRules?.accept}
             multiple
             className="sr-only"
             disabled={busy}
             onChange={onFileChange}
           />
+          {fileRules || onCreateTask ? (
           <Popover open={menuOpen} onOpenChange={setMenuOpen}>
             <PopoverTrigger asChild>
               <button
@@ -194,14 +217,16 @@ export function OrderJournalComposer({
             </PopoverTrigger>
             <PopoverContent align="start" side="top" sideOffset={10} className="w-60 rounded-xl p-1.5">
               <div className="flex flex-col">
-                <AttachChoice
-                  icon={<Paperclip className="size-[18px]" />}
-                  title="Файл или фото"
-                  onClick={() => {
-                    closeMenu()
-                    window.setTimeout(() => fileInput.current?.click(), 0)
-                  }}
-                />
+                {fileRules ? (
+                  <AttachChoice
+                    icon={<Paperclip className="size-[18px]" />}
+                    title="Файл или фото"
+                    onClick={() => {
+                      closeMenu()
+                      window.setTimeout(() => fileInput.current?.click(), 0)
+                    }}
+                  />
+                ) : null}
                 {onCreateTask ? (
                   <AttachChoice
                     icon={<SquareCheck className="size-[18px]" />}
@@ -215,6 +240,7 @@ export function OrderJournalComposer({
               </div>
             </PopoverContent>
           </Popover>
+          ) : null}
           <Textarea
             ref={textareaRef}
             value={text}

@@ -1,4 +1,5 @@
 import { isCustomerKind, type CustomerKind } from '@/lib/constants/customers'
+import { listDocPaths, removeStoredDocs } from '@/features/devices/services/device-docs-service'
 import { toAppError } from '@/lib/errors'
 import { getSupabase } from '@/lib/supabase/client'
 import type { Json } from '@/types/database'
@@ -392,6 +393,8 @@ export async function updateCustomer(customerId: string, input: CustomerInput): 
 }
 
 export async function deleteCustomer(customerId: string): Promise<void> {
+  // Файлы убираем из хранилища вместе с контактом; если список не получен — они просто останутся там.
+  const filePaths = await listDocPaths('customer', customerId).catch(() => [])
   const { error } = await getSupabase().rpc('delete_customer', {
     target_customer_id: customerId,
   })
@@ -399,4 +402,5 @@ export async function deleteCustomer(customerId: string): Promise<void> {
   if (error) {
     throw toAppError(error, 'Не удалось удалить клиента.')
   }
+  await removeStoredDocs('customer', filePaths)
 }

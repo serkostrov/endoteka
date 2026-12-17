@@ -96,8 +96,8 @@ export function PurchaseListTab({ onOpenItem }: PurchaseListTabProps) {
               <div className="min-w-0">
                 <p className="truncate font-medium leading-snug">{row.name}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {[row.code, row.article].filter(Boolean).join(' · ')}
-                  {row.comment ? `${row.code || row.article ? ' · ' : ''}${row.comment}` : ''}
+                  {[row.code, row.article].filter(Boolean).join(', ')}
+                  {row.comment ? `${row.code || row.article ? ', ' : ''}${row.comment}` : ''}
                 </p>
               </div>
             ),
