@@ -71,6 +71,7 @@ export function OrderWorkCompositionSearch({
   recommended?: boolean
 }) {
   const inputId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
   const orderQuery = useOrder(orderId)
   const rights = useOrderRights(orderQuery.data)
   const mayWriteOff = useHasPermission(Permission.InventoryWriteOff)
@@ -290,6 +291,24 @@ export function OrderWorkCompositionSearch({
     setOpen(false)
   }
 
+  /** Строка только для этого заказа: название — из поиска, цену вводят прямо в таблице. */
+  function addOrderOnly(kind: 'part' | 'service') {
+    const name = search.trim()
+    if (!name) {
+      toast.message('Сначала напишите название в строке поиска')
+      inputRef.current?.focus()
+      return
+    }
+    window.clearTimeout(idleRef.current)
+    const key =
+      kind === 'part'
+        ? workDraft.addCustomPart({ name, unitPrice: 0 }, actorLabel())
+        : workDraft.addCustomService({ name, description: '', unitPrice: 0 }, actorLabel())
+    setSearch('')
+    setOpen(false)
+    focusLinePrice(key)
+  }
+
   function setMaster(next: string) {
     if (!rights.canAssign) {
       return
@@ -326,10 +345,24 @@ export function OrderWorkCompositionSearch({
                   canUpdateOrder || canCreateItem ? (
                     <div>
                       {canCreateItem ? (
-                        <SearchCreateAction label="Новый товар" onCreate={openCreateProduct} />
+                        <div className="grid border-t sm:grid-cols-2">
+                          <SearchCreateAction label="Новый товар" className="border-t-0" onCreate={openCreateProduct} />
+                          <SearchCreateAction
+                            label="Новый товар только для заказа"
+                            className="border-t-0"
+                            onCreate={() => addOrderOnly('part')}
+                          />
+                        </div>
                       ) : null}
                       {canUpdateOrder ? (
-                        <SearchCreateAction label="Новая услуга" onCreate={openCreateService} />
+                        <div className="grid border-t sm:grid-cols-2">
+                          <SearchCreateAction label="Новая услуга" className="border-t-0" onCreate={openCreateService} />
+                          <SearchCreateAction
+                            label="Новая услуга только для заказа"
+                            className="border-t-0"
+                            onCreate={() => addOrderOnly('service')}
+                          />
+                        </div>
                       ) : null}
                     </div>
                   ) : null
@@ -445,6 +478,7 @@ export function OrderWorkCompositionSearch({
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id={inputId}
+                ref={inputRef}
                 value={search}
                 disabled={busy}
                 autoComplete="off"
@@ -583,6 +617,16 @@ export function OrderWorkCompositionSearch({
       />
     </>
   )
+}
+
+/** Курсор в цену только что добавленной строки (в таблице или в карточке для телефона — что видно). */
+function focusLinePrice(key: string) {
+  window.setTimeout(() => {
+    const inputs = document.querySelectorAll<HTMLInputElement>(`[data-price-key="${key}"]`)
+    const input = [...inputs].find((element) => element.offsetParent !== null)
+    input?.scrollIntoView({ block: 'nearest' })
+    input?.focus()
+  }, 50)
 }
 
 function FolderBlock({

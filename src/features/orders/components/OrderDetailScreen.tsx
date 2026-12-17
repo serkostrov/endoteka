@@ -38,7 +38,7 @@ import { OrderOverviewTab } from './OrderOverviewTab'
 import { OrderPrintMenu } from './OrderPrintMenu'
 import { OrderStatusMenu } from './OrderStatusActions'
 import { useDeleteOrder, useOrder } from '../hooks/use-orders'
-import { useRecommendedTotal } from '../hooks/use-recommended'
+import { RecommendedDraftProvider, useRecommendedDraft } from '../lib/recommended-draft'
 import { useOrderRights } from '../hooks/use-order-rights'
 import {
   OrderCardSaveProvider,
@@ -148,6 +148,7 @@ function OrderDetailCard({
   return (
     <OrderCardSaveProvider>
       <OrderWorkCompositionProvider orderId={order.id}>
+      <RecommendedDraftProvider orderId={order.id}>
         <div
           className={cn(
             inSheet
@@ -248,7 +249,7 @@ function OrderDetailCard({
                 </div>
               </div>
 
-              <OrderCardFooter orderId={order.id} />
+              <OrderCardFooter />
             </div>
 
             <aside
@@ -296,16 +297,17 @@ function OrderDetailCard({
             />
           ) : null}
         </div>
+      </RecommendedDraftProvider>
       </OrderWorkCompositionProvider>
     </OrderCardSaveProvider>
   )
 }
 
-function OrderCardFooter({ orderId }: { orderId: string }) {
+function OrderCardFooter() {
   const { seePrices } = useOrderRights()
   const cardSave = useOrderCardSave()
   const workDraft = useOrderWorkCompositionDraftOptional()
-  const recommended = useRecommendedTotal(orderId)
+  const recommended = useRecommendedDraft()
   const total = (workDraft?.total ?? 0) + recommended.added
   const showSave = Boolean(cardSave && (cardSave.dirty || cardSave.saving))
 
@@ -329,7 +331,7 @@ function OrderCardFooter({ orderId }: { orderId: string }) {
       {seePrices ? (
         <p className="shrink-0 text-sm">
           <span className="text-muted-foreground">
-            {recommended.hasLines ? `${recommended.approved ? 'Рекомендованный' : 'Минимальный'} ремонт, итого ` : 'Итого '}
+            {recommended.lines.length > 0 ? `${recommended.approved ? 'Рекомендованный' : 'Минимальный'} ремонт, итого ` : 'Итого '}
           </span>
           <span className="font-semibold">{formatMoney(total)} ₽</span>
         </p>

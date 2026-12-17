@@ -31,7 +31,7 @@ import type {
   DynamicFieldDefinition,
   DynamicFieldValueData,
 } from '@/features/dynamic-fields/services/fields-service'
-import { useRecommendedTotal } from '@/features/orders/hooks/use-recommended'
+import { savedRecommendedTotal } from '@/features/orders/hooks/use-recommended'
 import { useRegisterOrderCardSave } from '@/features/orders/lib/order-card-save-context'
 import { useSheetDirty } from '@/components/ui/sheet'
 import { FieldEntity } from '@/lib/constants/fields'
@@ -86,11 +86,12 @@ type OrderWorkCompositionDraftContextValue = {
   total: number
   addCatalogPart: (item: InventoryItem, actorName: string) => void
   addCatalogService: (template: ServiceTemplate, actorName: string) => void
-  addCustomPart: (input: { name: string; unitPrice: number; quantity?: number }, actorName: string) => void
+  /** Возвращают ключ новой строки. */
+  addCustomPart: (input: { name: string; unitPrice: number; quantity?: number }, actorName: string) => string
   addCustomService: (
     input: { name: string; description: string; unitPrice: number; quantity?: number },
     actorName: string,
-  ) => void
+  ) => string
   updateLine: (
     key: string,
     patch: Partial<
@@ -178,8 +179,6 @@ export function OrderWorkCompositionProvider({
   const queryClient = useQueryClient()
   const partsQuery = useOrderInventoryUsage(orderId)
   const servicesQuery = useOrderServiceLines(orderId)
-  // Согласованный рекомендованный ремонт входит в сумму заказа.
-  const { added: recommendedTotal } = useRecommendedTotal(orderId)
   const [lineDraft, setLineDraft] = useState<WorkDraftLine[] | null>(null)
   const [fieldDraft, setFieldDraft] = useState<Record<string, DynamicFieldValueData> | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -332,11 +331,12 @@ export function OrderWorkCompositionProvider({
   const addCustomPart = useCallback(
     (input: { name: string; unitPrice: number; quantity?: number }, actorName: string) => {
       const quantity = input.quantity ?? 1
+      const key = newClientKey('part')
       const now = new Date().toISOString()
       mutateLines((current) => [
         ...current,
         {
-          key: newClientKey('part'),
+          key,
           kind: 'part',
           serverId: null,
           itemId: null,
@@ -355,6 +355,7 @@ export function OrderWorkCompositionProvider({
         },
       ])
       toast.success(`Добавлено в состав: ${input.name.trim()}`)
+      return key
     },
     [mutateLines],
   )
@@ -365,11 +366,12 @@ export function OrderWorkCompositionProvider({
       actorName: string,
     ) => {
       const quantity = input.quantity ?? 1
+      const key = newClientKey('service')
       const now = new Date().toISOString()
       mutateLines((current) => [
         ...current,
         {
-          key: newClientKey('service'),
+          key,
           kind: 'service',
           serverId: null,
           itemId: null,
@@ -388,6 +390,7 @@ export function OrderWorkCompositionProvider({
         },
       ])
       toast.success(`Добавлено в состав: ${input.name.trim()}`)
+      return key
     },
     [mutateLines],
   )
@@ -621,6 +624,8 @@ export function OrderWorkCompositionProvider({
       }
 
       if (linesDirty && Math.round(previousTotal * 100) !== Math.round(nextTotal * 100)) {
+        // Согласованный рекомендованный ремонт входит в сумму заказа.
+        const recommendedTotal = savedRecommendedTotal(queryClient, orderId)
         const { error: totalError } = await getSupabase().rpc('log_order_total_change', {
           target_order_id: orderId,
           old_total: previousTotal + recommendedTotal,
@@ -658,7 +663,6 @@ export function OrderWorkCompositionProvider({
     linesDirty,
     orderId,
     queryClient,
-    recommendedTotal,
     serverLines,
     visibleLines,
   ])

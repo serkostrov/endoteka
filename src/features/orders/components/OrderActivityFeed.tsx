@@ -110,6 +110,7 @@ type FeedItem =
   | { kind: 'parts'; key: string; mode: PartsMode; events: OrderJournalEvent[] }
   | { kind: 'money'; key: string; events: OrderJournalEvent[] }
   | { kind: 'change'; key: string; event: OrderJournalEvent }
+  | { kind: 'recommended'; key: string; event: OrderJournalEvent }
   | { kind: 'files'; key: string; events: OrderJournalEvent[] }
   | { kind: 'assembly'; key: string; event: OrderJournalEvent }
 
@@ -122,6 +123,7 @@ function itemCategory(item: FeedItem): FeedCategory {
     case 'status':
       return 'statuses'
     case 'parts':
+    case 'recommended':
     case 'assembly':
       return 'parts'
     case 'money':
@@ -867,6 +869,8 @@ function FeedItemView({
       return <ChangeCard event={item.event} />
     case 'files':
       return <FilesCard events={item.events} />
+    case 'recommended':
+      return <RecommendedCard event={item.event} />
   }
 }
 
@@ -1044,6 +1048,84 @@ function FilesCard({ events }: { events: OrderJournalEvent[] }) {
           Ещё {rest} {plural(rest, 'файл', 'файла', 'файлов')}
         </button>
       ) : null}
+    </SystemCard>
+  )
+}
+
+type RecommendedChange = {
+  action: 'added' | 'updated' | 'removed'
+  name: string
+  quantity: number
+  /** null — цены этому сотруднику не показываем. */
+  unitPrice: number | null
+  fromQuantity: number | null
+  fromUnitPrice: number | null
+}
+
+function recommendedLines(event: OrderJournalEvent): RecommendedChange[] {
+  const payload = event.payload
+  const lines = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload.lines : null
+  if (!Array.isArray(lines)) return []
+  return lines.map((line) => ({
+    action: payloadString(line, 'action') as RecommendedChange['action'],
+    name: payloadString(line, 'name') ?? 'позиция',
+    quantity: payloadNumber(line, 'quantity') ?? 1,
+    unitPrice: payloadNumber(line, 'unit_price'),
+    fromQuantity: payloadNumber(line, 'from_quantity'),
+    fromUnitPrice: payloadNumber(line, 'from_unit_price'),
+  }))
+}
+
+const RECOMMENDED_GROUPS = [
+  { action: 'added', title: 'Добавлено' },
+  { action: 'updated', title: 'Изменено' },
+  { action: 'removed', title: 'Убрано' },
+] as const
+
+/** Одно сохранение рекомендованного ремонта: все позиции с ценами одной плашкой. */
+function RecommendedCard({ event }: { event: OrderJournalEvent }) {
+  const lines = recommendedLines(event)
+  return (
+    <SystemCard icon={<Package className="size-3" aria-hidden="true" />} label="Рекомендованный ремонт" event={event}>
+      <div className="space-y-2">
+        {RECOMMENDED_GROUPS.map(({ action, title }) => {
+          const group = lines.filter((line) => line.action === action)
+          if (group.length === 0) return null
+          return (
+            <div key={action}>
+              <p className="text-[13.5px] font-semibold text-foreground">
+                {title} {group.length} {plural(group.length, 'позиция', 'позиции', 'позиций')}
+              </p>
+              <ul className="mt-1 space-y-1">
+                {group.map((line, index) => (
+                  <li key={index} className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 break-words">
+                      {line.name}{' '}
+                      <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+                        ×{' '}
+                        {line.fromQuantity !== null && line.fromQuantity !== line.quantity ? (
+                          <>
+                            <s>{formatQty(line.fromQuantity)}</s>{' '}
+                          </>
+                        ) : null}
+                        {formatQty(line.quantity)}
+                      </span>
+                    </span>
+                    {line.unitPrice === null ? null : (
+                      <span className="shrink-0 text-right tabular-nums">
+                        {line.fromUnitPrice !== null && line.fromUnitPrice !== line.unitPrice ? (
+                          <s className="block text-muted-foreground">{formatMoney(line.fromUnitPrice)} ₽</s>
+                        ) : null}
+                        {formatMoney(line.unitPrice)} ₽
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        })}
+      </div>
     </SystemCard>
   )
 }
@@ -1702,6 +1784,11 @@ function buildFeedItems(events: OrderJournalEvent[]): FeedItem[] {
       } else {
         items.push({ kind: 'files', key: event.id, events: [event] })
       }
+      continue
+    }
+
+    if (event.eventType === 'recommended_updated' && recommendedLines(event).length > 0) {
+      items.push({ kind: 'recommended', key: event.id, event })
       continue
     }
 

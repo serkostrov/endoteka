@@ -78,37 +78,37 @@ export async function getOrderRecommended(orderId: string): Promise<OrderRecomme
   }
 }
 
-export async function addRecommendedLine(orderId: string, input: RecommendedLineInput): Promise<void> {
+/** Все правки рекомендованного ремонта разом: сохранится либо всё, либо ничего. */
+export type RecommendedChanges = {
+  added: RecommendedLineInput[]
+  updated: { id: string; quantity?: number; unitPrice?: number }[]
+  removed: string[]
+  /** null — галочку не трогали. */
+  approved: boolean | null
+}
+
+export async function saveRecommended(orderId: string, changes: RecommendedChanges): Promise<void> {
   const payload: Json = {
-    kind: input.kind,
-    item_id: input.itemId ?? null,
-    template_id: input.templateId ?? null,
-    name: input.name ?? '',
-    description: input.description ?? '',
-    quantity: input.quantity,
-    unit_price: input.unitPrice,
+    added: changes.added.map((line) => ({
+      kind: line.kind,
+      item_id: line.itemId ?? null,
+      template_id: line.templateId ?? null,
+      name: line.name ?? '',
+      description: line.description ?? '',
+      quantity: line.quantity,
+      unit_price: line.unitPrice,
+    })),
+    updated: changes.updated.map((line) => ({
+      id: line.id,
+      quantity: line.quantity ?? null,
+      unit_price: line.unitPrice ?? null,
+    })),
+    removed: changes.removed,
+    approved: changes.approved,
   }
-  const { error } = await getSupabase().rpc('add_order_recommended_line', { p_order_id: orderId, p_data: payload })
+  const { error } = await getSupabase().rpc('save_order_recommended', { p_order_id: orderId, p_data: payload })
   if (error) {
-    throw toAppError(error, 'Не удалось добавить позицию.')
-  }
-}
-
-export async function updateRecommendedLine(id: string, quantity: number, unitPrice: number): Promise<void> {
-  const { error } = await getSupabase().rpc('update_order_recommended_line', {
-    p_line_id: id,
-    p_quantity: quantity,
-    p_unit_price: unitPrice,
-  })
-  if (error) {
-    throw toAppError(error, 'Не удалось изменить позицию.')
-  }
-}
-
-export async function removeRecommendedLine(id: string): Promise<void> {
-  const { error } = await getSupabase().rpc('remove_order_recommended_line', { p_line_id: id })
-  if (error) {
-    throw toAppError(error, 'Не удалось убрать позицию.')
+    throw toAppError(error, 'Не удалось сохранить рекомендованный ремонт.')
   }
 }
 
@@ -119,7 +119,7 @@ export async function writeOffRecommendedLine(id: string): Promise<void> {
   }
 }
 
-/** confirmed — ответ в окошке при смене статуса; без него — просто галочка в составе работы. */
+/** Ответ в окошке при смене статуса (confirmed). */
 export async function setRepairChoice(orderId: string, approved: boolean, confirmed: boolean): Promise<void> {
   const { error } = await getSupabase().rpc('set_order_repair_choice', {
     p_order_id: orderId,

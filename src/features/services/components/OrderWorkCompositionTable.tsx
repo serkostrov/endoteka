@@ -37,7 +37,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useHasPermission } from '@/features/auth'
 import { useOrderRights } from '@/features/orders/hooks/use-order-rights'
 import { useOrder } from '@/features/orders/hooks/use-orders'
-import { useRecommendedTotal } from '@/features/orders/hooks/use-recommended'
+import { useRecommendedDraft } from '@/features/orders/lib/recommended-draft'
 import {
   DynamicFieldRenderer,
   DynamicFieldValue,
@@ -100,7 +100,7 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
   const canUpdateServices = rights.canEditWork
   const canOpenItems = useHasPermission(Permission.InventoryRead)
   const workDraft = useOrderWorkCompositionDraft()
-  const recommended = useRecommendedTotal(orderId)
+  const recommended = useRecommendedDraft()
   const fullTotal = workDraft.total + recommended.added
   const partsQuery = useOrderInventoryUsage(orderId)
   const servicesQuery = useOrderServiceLines(orderId)
@@ -229,7 +229,7 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
             firstNumber={workDraft.visibleLines.length + 1}
             onOpenItem={(itemId) => (canOpenItems ? setOpenedItemId(itemId) : undefined)}
           />
-          {hasLines || recommended.hasLines ? (
+          {hasLines || recommended.lines.length > 0 ? (
             <>
               <Table className="hidden min-w-[40rem] table-fixed md:table">
                 <WorkColumns />
@@ -652,6 +652,8 @@ function WorkLineRow({
       className="group/row cursor-pointer border-b last:border-b-0 hover:bg-muted/20"
       onClick={handleRowClick}
       onKeyDown={(event) => {
+        // Enter в поле цены или количества завершает ввод, а не открывает карточку.
+        if (event.target !== event.currentTarget) return
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           onOpen()
@@ -1213,6 +1215,7 @@ function InlineNumberField({
       min={0}
       step="0.01"
       aria-label="Цена"
+      data-price-key={line.key}
       className={cn(
         spinless,
         'h-8 w-full min-w-0 border-border/60 bg-background px-1.5 text-sm shadow-none tabular-nums md:ml-auto md:h-7 md:min-w-[6.5rem] md:max-w-[8rem] md:border-transparent md:bg-transparent',

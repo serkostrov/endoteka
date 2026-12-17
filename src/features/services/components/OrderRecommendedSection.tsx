@@ -9,16 +9,18 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { useHasPermission } from '@/features/auth'
+import type { InventoryItem } from '@/features/inventory/services/inventory-service'
 import { useOrderRights } from '@/features/orders/hooks/use-order-rights'
 import { useOrder } from '@/features/orders/hooks/use-orders'
-import { useOrderRecommended, useRecommendedMutations } from '@/features/orders/hooks/use-recommended'
-import type { RecommendedLine, RecommendedLineInput } from '@/features/orders/services/recommended-service'
+import { useRecommendedMutations } from '@/features/orders/hooks/use-recommended'
+import { useRecommendedDraft, type RecommendedDraftLine } from '@/features/orders/lib/recommended-draft'
 import { formatMoney, formatQuantity } from '@/lib/constants/inventory'
 import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
 import { OrderWorkCompositionDraftContext, useOrderWorkCompositionDraft } from '../lib/order-work-composition-draft'
+import type { ServiceTemplate } from '../services/services-service'
 import { OrderWorkCompositionSearch } from './OrderWorkCompositionSearch'
 
 const cellPad = 'px-2 py-1.5'
@@ -26,7 +28,7 @@ const cellPad = 'px-2 py-1.5'
 /**
  * Рекомендованный ремонт (17.12.2026): одна строка под составом работы, по нажатию — список.
  * Галочка — клиент согласовал: позиции сразу входят в сумму. Запчасти списывает кладовщик.
- * Правки сохраняются сразу, без кнопки «Сохранить».
+ * Правки копятся в черновике и сохраняются общей кнопкой «Сохранить» внизу карточки.
  */
 export function OrderRecommendedSection({
   orderId,
@@ -40,51 +42,61 @@ export function OrderRecommendedSection({
 }) {
   const rights = useOrderRights(useOrder(orderId).data)
   const canWriteOff = useHasPermission(Permission.InventoryWriteOff) && rights.canEditWork
-  const { data } = useOrderRecommended(orderId)
-  const { add, update, remove, writeOff, approve } = useRecommendedMutations(orderId)
+  const { writeOff } = useRecommendedMutations(orderId)
+  const recommended = useRecommendedDraft()
+  const { lines, approved, approvedSaved, sum: total, saving, addLine } = recommended
   const draft = useOrderWorkCompositionDraft()
   const [open, setOpen] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [removeTarget, setRemoveTarget] = useState<RecommendedLine | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<RecommendedDraftLine | null>(null)
   const [returnOpen, setReturnOpen] = useState(false)
 
-  const lines = data?.lines ?? []
-  const approved = data?.approved ?? false
-  const total = lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0)
   const canToggle = rights.canEditWork || rights.canChangeStatus
-  const busy = add.isPending || update.isPending || remove.isPending || writeOff.isPending || approve.isPending
+  const busy = saving || writeOff.isPending
 
   // Тот же поиск, что и сверху, но всё найденное уходит в рекомендованный ремонт.
   const searchContext = useMemo(() => {
-    const save = (input: RecommendedLineInput, name: string) => {
-      add.mutate(input, {
-        onSuccess: () => toast.success(`Добавлено в рекомендованный ремонт: ${name}`),
-        onError: (error) => toast.error(getErrorMessage(error)),
-      })
+    const addTo = (input: Parameters<typeof addLine>[0]) => {
+      const id = addLine(input)
+      toast.success(`Добавлено в рекомендованный ремонт: ${input.name}`)
+      return id
     }
     return {
       ...draft,
-      addCatalogPart: (item: { id: string; name: string; repairPrice: number }) =>
-        save({ kind: 'part', itemId: item.id, quantity: 1, unitPrice: item.repairPrice }, item.name),
-      addCatalogService: (template: { id: string; name: string; unitPrice: number }) =>
-        save({ kind: 'service', templateId: template.id, quantity: 1, unitPrice: template.unitPrice }, template.name),
+      addCatalogPart: (item: InventoryItem) =>
+        addTo({
+          kind: 'part',
+          itemId: item.id,
+          name: item.name,
+          code: [item.code, item.article].filter(Boolean).join(' '),
+          unitName: item.unitName,
+          stockQuantity: item.stockQuantity,
+          quantity: 1,
+          unitPrice: item.repairPrice,
+        }),
+      addCatalogService: (template: ServiceTemplate) =>
+        addTo({
+          kind: 'service',
+          templateId: template.id,
+          name: template.name,
+          description: template.description,
+          quantity: 1,
+          unitPrice: template.unitPrice,
+        }),
       addCustomPart: (input: { name: string; unitPrice: number; quantity?: number }) =>
-        save({ kind: 'part', name: input.name, quantity: input.quantity ?? 1, unitPrice: input.unitPrice }, input.name),
+        addTo({ kind: 'part', name: input.name, quantity: input.quantity ?? 1, unitPrice: input.unitPrice }),
       addCustomService: (input: { name: string; description: string; unitPrice: number; quantity?: number }) =>
-        save(
-          {
-            kind: 'service',
-            name: input.name,
-            description: input.description,
-            quantity: input.quantity ?? 1,
-            unitPrice: input.unitPrice,
-          },
-          input.name,
-        ),
+        addTo({
+          kind: 'service',
+          name: input.name,
+          description: input.description,
+          quantity: input.quantity ?? 1,
+          unitPrice: input.unitPrice,
+        }),
     }
-  }, [add, draft])
+  }, [addLine, draft])
 
-  if (!data || (lines.length === 0 && !rights.canEditWork)) {
+  if (!recommended.loaded || (lines.length === 0 && !rights.canEditWork)) {
     return null
   }
 
@@ -93,26 +105,7 @@ export function OrderRecommendedSection({
       setReturnOpen(true)
       return
     }
-    void applyApproved(next)
-  }
-
-  async function applyApproved(next: boolean) {
-    try {
-      await approve.mutateAsync(next)
-      setReturnOpen(false)
-      toast.success(next ? 'Отмечен рекомендованный ремонт' : 'Отметка снята: считается минимальный ремонт')
-    } catch (error) {
-      toast.error(getErrorMessage(error))
-    }
-  }
-
-  async function saveLine(line: RecommendedLine, quantity: number, unitPrice: number) {
-    if (quantity === line.quantity && unitPrice === line.unitPrice) return
-    try {
-      await update.mutateAsync({ id: line.id, quantity, unitPrice })
-    } catch (error) {
-      toast.error(getErrorMessage(error))
-    }
+    recommended.setApproved(next)
   }
 
   const search = adding ? (
@@ -211,14 +204,16 @@ export function OrderRecommendedSection({
                   line={line}
                   number={firstNumber + index}
                   approved={approved}
+                  canWriteOffNow={approvedSaved && approved && line.saved}
                   busy={busy}
                   seePrices={rights.seePrices}
                   canEditPrice={rights.canEditPrices && rights.canEditWork}
                   canEdit={rights.canEditWork && (!line.writtenOff || canWriteOff)}
                   canWriteOff={canWriteOff}
                   onOpen={line.itemId ? () => onOpenItem(line.itemId as string) : undefined}
-                  onSave={(quantity, unitPrice) => void saveLine(line, quantity, unitPrice)}
-                  onRemove={() => setRemoveTarget(line)}
+                  onChange={(patch) => recommended.updateLine(line.id, patch)}
+                  // Подтверждаем, только если позиция уже сохранена: свежую строку убираем сразу.
+                  onRemove={() => (line.saved ? setRemoveTarget(line) : recommended.removeLine(line.id))}
                   onWriteOff={() =>
                     writeOff.mutate(line.id, {
                       onSuccess: () => toast.success(`Списано со склада: ${line.name}`),
@@ -237,30 +232,30 @@ export function OrderRecommendedSection({
         title="Убрать из рекомендованного ремонта"
         description={
           removeTarget
-            ? `«${removeTarget.name}» будет убрана из заказа.${removeTarget.writtenOff ? ' Запчасть вернётся на склад.' : ''}`
+            ? `«${removeTarget.name}» будет убрана из заказа после сохранения.${removeTarget.writtenOff ? ' Запчасть вернётся на склад.' : ''}`
             : ''
         }
         confirmLabel="Убрать"
-        isPending={remove.isPending}
+        isPending={false}
         onOpenChange={(next) => {
           if (!next) setRemoveTarget(null)
         }}
         onConfirm={() => {
-          if (!removeTarget) return
-          remove.mutate(removeTarget.id, {
-            onSuccess: () => setRemoveTarget(null),
-            onError: (error) => toast.error(getErrorMessage(error)),
-          })
+          if (removeTarget) recommended.removeLine(removeTarget.id)
+          setRemoveTarget(null)
         }}
       />
       <ConfirmDialog
         open={returnOpen}
         title="Снять отметку"
-        description="Запчасти рекомендованного ремонта уже списаны. Они вернутся на склад, а сумма заказа уменьшится."
-        confirmLabel="Снять и вернуть на склад"
-        isPending={approve.isPending}
+        description="Запчасти рекомендованного ремонта уже списаны. После сохранения они вернутся на склад, а сумма заказа уменьшится."
+        confirmLabel="Снять отметку"
+        isPending={false}
         onOpenChange={setReturnOpen}
-        onConfirm={() => void applyApproved(false)}
+        onConfirm={() => {
+          recommended.setApproved(false)
+          setReturnOpen(false)
+        }}
       />
     </div>
   )
@@ -284,26 +279,29 @@ function RecommendedRow({
   line,
   number,
   approved,
+  canWriteOffNow,
   busy,
   seePrices,
   canEditPrice,
   canEdit,
   canWriteOff,
   onOpen,
-  onSave,
+  onChange,
   onRemove,
   onWriteOff,
 }: {
-  line: RecommendedLine
+  line: RecommendedDraftLine
   number: number
   approved: boolean
+  /** Позиция и согласование уже сохранены. */
+  canWriteOffNow: boolean
   busy: boolean
   seePrices: boolean
   canEditPrice: boolean
   canEdit: boolean
   canWriteOff: boolean
   onOpen?: () => void
-  onSave: (quantity: number, unitPrice: number) => void
+  onChange: (patch: { quantity?: number; unitPrice?: number }) => void
   onRemove: () => void
   onWriteOff: () => void
 }) {
@@ -331,7 +329,7 @@ function RecommendedRow({
             </span>
           )}
           {line.code ? <span className="truncate text-[11px] text-muted-foreground">{line.code}</span> : null}
-          {approved && line.itemId ? (
+          {canWriteOffNow && line.itemId ? (
             line.writtenOff ? (
               <StockTag tone="done">Списано</StockTag>
             ) : !enough ? (
@@ -357,12 +355,13 @@ function RecommendedRow({
         {!seePrices ? null : canEditPrice ? (
           <NumberInput
             label="Цена"
+            priceKey={line.id}
             value={line.unitPrice}
             min={0}
             step="0.01"
             disabled={busy}
             className="md:min-w-[6.5rem]"
-            onCommit={(next) => onSave(line.quantity, next)}
+            onCommit={(next) => onChange({ unitPrice: next })}
           />
         ) : (
           <span className="text-sm tabular-nums">{formatMoney(line.unitPrice)}</span>
@@ -379,7 +378,7 @@ function RecommendedRow({
               integer
               disabled={busy}
               className="md:w-[2.75rem]"
-              onCommit={(next) => onSave(next, line.unitPrice)}
+              onCommit={(next) => onChange({ quantity: next })}
             />
           ) : (
             <span className="text-sm tabular-nums">{formatQuantity(line.quantity)}</span>
@@ -425,6 +424,7 @@ function StockTag({ tone, children }: { tone: 'done' | 'wait' | 'danger'; childr
 
 function NumberInput({
   label,
+  priceKey,
   value,
   min,
   step,
@@ -434,6 +434,8 @@ function NumberInput({
   onCommit,
 }: {
   label: string
+  /** По нему поиск ставит курсор в цену новой строки. */
+  priceKey?: string
   value: number
   min: number
   step: string
@@ -449,6 +451,7 @@ function NumberInput({
       min={min}
       step={step}
       aria-label={label}
+      data-price-key={priceKey}
       defaultValue={value}
       disabled={disabled}
       className={cn(

@@ -2065,12 +2065,7 @@ export type Database = {
         Returns: undefined
       }
       get_order_recommended: { Args: { p_order_id: string }; Returns: Json }
-      add_order_recommended_line: { Args: { p_order_id: string; p_data: Json }; Returns: string }
-      update_order_recommended_line: {
-        Args: { p_line_id: string; p_quantity: number; p_unit_price: number }
-        Returns: undefined
-      }
-      remove_order_recommended_line: { Args: { p_line_id: string }; Returns: undefined }
+      save_order_recommended: { Args: { p_order_id: string; p_data: Json }; Returns: undefined }
       write_off_order_recommended_line: { Args: { p_line_id: string }; Returns: undefined }
       set_order_repair_choice: {
         Args: { p_order_id: string; p_approved: boolean; p_confirmed: boolean }

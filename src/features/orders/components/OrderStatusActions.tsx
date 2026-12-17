@@ -21,6 +21,7 @@ import { OrderStatusBadge } from './OrderBadges'
 import { useChangeOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
 import { useOrderRights } from '../hooks/use-order-rights'
 import { useRepairChoice } from '../hooks/use-repair-choice'
+import { useRecommendedUnsaved } from '../lib/recommended-draft'
 import { groupStatusCatalog, statusCatalogBadgeStyle, type OrderStatusCatalogItem } from '../lib/status-catalog'
 import { WarrantyPeriodFields } from './WarrantyPeriodFields'
 
@@ -36,6 +37,7 @@ export function OrderStatusMenu({ orderId, statusCode, statusName, compact = fal
   const catalogQuery = useOrderStatusCatalog()
   const changeStatus = useChangeOrderStatus(orderId)
   const { askRepairChoice, repairChoiceDialog } = useRepairChoice()
+  const recommendedUnsaved = useRecommendedUnsaved()
   const [target, setTarget] = useState<OrderStatusCatalogItem | null>(null)
   const [warrantyDraft, setWarrantyDraft] = useState<{ start: string; end: string } | null>(null)
   const isIssue = Boolean(target?.requiresWarranty)
@@ -46,6 +48,12 @@ export function OrderStatusMenu({ orderId, statusCode, statusName, compact = fal
   const groups = groupStatusCatalog((catalogQuery.data ?? []).filter((item) => item.isActive && item.code !== statusCode))
 
   async function applyStatus(status: OrderStatusCatalogItem, warranty?: { start: string; end: string } | null) {
+    // Вопрос «какой ремонт согласован» строится по сохранённым позициям.
+    if (recommendedUnsaved) {
+      toast.error('Сначала сохраните рекомендованный ремонт: кнопка «Сохранить» внизу карточки.')
+      setTarget(null)
+      return
+    }
     try {
       if (!(await askRepairChoice([orderId], status))) {
         return
