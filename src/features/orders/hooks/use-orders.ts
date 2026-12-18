@@ -160,6 +160,33 @@ export function useChangeOrderStatus(orderId: string) {
   })
 }
 
+/**
+ * Массовая смена ответственного. Заказы меняются по одному; если какой-то не получилось
+ * (например, закрытый заказ без права «Менять закрытые»), остальные всё равно меняются.
+ */
+export function useBulkAssignResponsible() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (input: { orderIds: string[]; responsibleId: string | null }) => {
+      let done = 0
+      const errors: string[] = []
+      for (const orderId of input.orderIds) {
+        try {
+          await updateOrder({ orderId, responsibleId: input.responsibleId, changeResponsible: true })
+          done += 1
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : String(error))
+        }
+      }
+      return { done, errors }
+    },
+    onSettled: async () => {
+      await invalidateOrder(queryClient)
+    },
+  })
+}
+
 export function useMoveOrderStatus() {
   const queryClient = useQueryClient()
 

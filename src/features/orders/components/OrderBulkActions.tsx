@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, Printer, Trash2 } from 'lucide-react'
+import { ChevronDown, Printer, Trash2, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -24,6 +24,7 @@ import {
 import { useCurrentUser, useHasPermission } from '@/features/auth'
 import { useWarrantyDefaults } from '@/features/devices/hooks/use-devices'
 import { useCreateDocument, useDocumentTemplates } from '@/features/documents/hooks/use-documents'
+import { useActiveEmployees } from '@/features/users/hooks/use-users'
 import { openPrintWindow, printDocumentsInWindow } from '@/features/documents/print-documents'
 import { getDocument } from '@/features/documents/services/documents-service'
 import { DocumentSourceType, sourceTypeForTemplate } from '@/lib/constants/documents'
@@ -32,7 +33,7 @@ import { getErrorMessage } from '@/lib/errors'
 import { deferOpenModal } from '@/lib/ui/release-body-pointer-events'
 import { formatInteger } from '@/lib/utils/number'
 
-import { useDeleteOrder, useMoveOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
+import { useBulkAssignResponsible, useDeleteOrder, useMoveOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
 import { useRepairChoice } from '../hooks/use-repair-choice'
 import {
   formatCourierPhone,
@@ -52,6 +53,10 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
   const count = selectedIds.length
   const canDelete = useHasPermission(Permission.OrdersDelete)
   const canChangeStatus = useHasPermission(Permission.OrdersChangeStatus)
+  // Как в карточке заказа: ответственного меняет тот, у кого есть «Назначать» и «Изменять заказ».
+  const canAssignRight = useHasPermission(Permission.OrdersAssign)
+  const canUpdateOrders = useHasPermission(Permission.OrdersUpdate)
+  const canAssign = canAssignRight && canUpdateOrders
   const canReadDocs = useHasPermission(Permission.DocumentsRead)
   const canCreateDocs = useHasPermission(Permission.DocumentsCreate)
   const canPrintDocs = useHasPermission(Permission.DocumentsPrint)
@@ -59,6 +64,9 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
 
   const deleteOrder = useDeleteOrder()
   const moveStatus = useMoveOrderStatus()
+  const assignResponsible = useBulkAssignResponsible()
+  const employeesQuery = useActiveEmployees()
+  const [responsibleOpen, setResponsibleOpen] = useState(false)
   const { askRepairChoice, repairChoiceDialog } = useRepairChoice()
   const catalogQuery = useOrderStatusCatalog()
   const templatesQuery = useDocumentTemplates('all', '')
@@ -144,6 +152,29 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
       toast.error(getErrorMessage(error))
     } finally {
       setStatusPending(false)
+    }
+  }
+
+  async function applyResponsible(responsibleId: string | null, name: string) {
+    setResponsibleOpen(false)
+    try {
+      const { done, errors } = await assignResponsible.mutateAsync({ orderIds: selectedIds, responsibleId })
+      const what = responsibleId ? `Ответственный ${name}` : 'Ответственный снят'
+      if (errors.length === 0) {
+        toast.success(count === 1 ? what : `${what}, заказов (${formatInteger(done)})`)
+        onClear()
+        return
+      }
+      const reason = errors[0] ?? ''
+      if (done > 0) {
+        toast.warning(
+          `${what}, заказов (${formatInteger(done)}). Не удалось (${formatInteger(errors.length)}): ${reason}`,
+        )
+      } else {
+        toast.error(reason || 'Не удалось сменить ответственного.')
+      }
+    } catch (error) {
+      toast.error(getErrorMessage(error))
     }
   }
 
@@ -272,6 +303,47 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
                     ))}
                   </div>
                 ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+
+        {canAssign ? (
+          <DropdownMenu open={responsibleOpen} onOpenChange={setResponsibleOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" disabled={assignResponsible.isPending}>
+                <UserRound className="size-4" />
+                {assignResponsible.isPending ? 'Меняю…' : 'Ответственный'}
+                <ChevronDown className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start" className="max-h-96 w-64 overflow-y-auto">
+              <DropdownMenuLabel>Новый ответственный для выбранных</DropdownMenuLabel>
+              {employeesQuery.isLoading ? (
+                <p className="px-2 py-1.5 text-sm text-muted-foreground">Загрузка…</p>
+              ) : employeesQuery.error ? (
+                <p className="px-2 py-1.5 text-sm text-destructive">{getErrorMessage(employeesQuery.error)}</p>
+              ) : (
+                <>
+                  {(employeesQuery.data ?? [])
+                    .slice()
+                    .sort((left, right) => left.fullName.localeCompare(right.fullName, 'ru'))
+                    .map((employee) => (
+                      <DropdownMenuItem
+                        key={employee.id}
+                        onSelect={() => void applyResponsible(employee.id, employee.fullName)}
+                      >
+                        {employee.fullName}
+                      </DropdownMenuItem>
+                    ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-muted-foreground"
+                    onSelect={() => void applyResponsible(null, 'Без ответственного')}
+                  >
+                    Без ответственного
+                  </DropdownMenuItem>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
