@@ -1,7 +1,8 @@
 import { Plus, Star } from 'lucide-react'
+import { useEffect } from 'react'
 
 import type { ImageLightboxItem } from '@/components/shared/ImageLightbox'
-import { useEdgeColor } from '@/lib/use-edge-color'
+import { prefetchEdgeColors, useEdgeColor } from '@/lib/use-edge-color'
 import { cn } from '@/lib/utils'
 
 /**
@@ -38,7 +39,13 @@ export function PhotoGallery({
     photos.findIndex((photo) => photo.id === selectedId),
   )
   const current = photos[index]
-  const background = useEdgeColor(current ? (current.thumbSrc ?? current.src) : null)
+  // Цвет считаем только по уменьшенной копии: оригинал второй раз не скачиваем.
+  const background = useEdgeColor(current?.thumbSrc ?? null)
+  const thumbKey = photos.map((photo) => photo.thumbSrc ?? '').join('|')
+  // Цвета всех фото карточки считаем сразу: при переключении фон уже готов.
+  useEffect(() => {
+    prefetchEdgeColors(thumbKey.split('|'))
+  }, [thumbKey])
   if (!current) return null
 
   const canSetMain = canEdit && Boolean(onSetMain)
@@ -50,7 +57,7 @@ export function PhotoGallery({
           type="button"
           onClick={() => onOpen(index)}
           style={{ backgroundColor: background }}
-          className="block size-full transition-colors duration-300"
+          className="block size-full transition-colors duration-150"
           aria-label="Открыть фото на весь экран"
         >
           <img src={current.src} alt={current.alt} className="size-full object-contain" />
@@ -75,7 +82,13 @@ export function PhotoGallery({
                     photoIndex === index ? 'border-primary' : 'border-transparent hover:border-[#CED4DA]',
                   )}
                 >
-                  <img src={photo.thumbSrc ?? photo.src} alt="" loading="lazy" className="size-full object-cover" />
+                  {/* crossOrigin — чтобы расчёт фона брал эту же копию из кэша, а не скачивал заново. */}
+                  <img
+                    src={photo.thumbSrc ?? photo.src}
+                    crossOrigin={photo.thumbSrc ? 'anonymous' : undefined}
+                    alt=""
+                    className="size-full object-cover"
+                  />
                 </button>
                 {photoIndex === 0 ? (
                   <span

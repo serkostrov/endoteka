@@ -1,4 +1,5 @@
 import { toAppError } from '@/lib/errors'
+import { THUMB_SUFFIX, thumbPathFor } from '@/lib/image-thumbnail'
 import { getSupabase } from '@/lib/supabase/client'
 
 const ITEM_PHOTOS_BUCKET = 'inventory-item-photos'
@@ -43,12 +44,26 @@ export type CompatibleDeviceType = {
   sortOrder: number
 }
 
+/** Ссылки на фото для списка: сначала уменьшенная копия, если её нет — оригинал. Ключ — путь оригинала. */
 async function signPaths(bucket: string, paths: string[]) {
   const signedByPath = new Map<string, string>()
-  if (paths.length === 0) {
+  const unique = [...new Set(paths.filter(Boolean))]
+  if (unique.length === 0) {
     return signedByPath
   }
-  const { data: signed } = await getSupabase().storage.from(bucket).createSignedUrls(paths, 3600)
+  const storage = getSupabase().storage.from(bucket)
+  const { data: thumbs } = await storage.createSignedUrls(unique.map(thumbPathFor), 3600)
+  for (const [index, entry] of (thumbs ?? []).entries()) {
+    const original = entry.path?.endsWith(THUMB_SUFFIX) ? entry.path.slice(0, -THUMB_SUFFIX.length) : unique[index]
+    if (original && entry.signedUrl && !entry.error) {
+      signedByPath.set(original, entry.signedUrl)
+    }
+  }
+  const missing = unique.filter((path) => !signedByPath.has(path))
+  if (missing.length === 0) {
+    return signedByPath
+  }
+  const { data: signed } = await storage.createSignedUrls(missing, 3600)
   for (const entry of signed ?? []) {
     if (entry.path && entry.signedUrl && !entry.error) {
       signedByPath.set(entry.path, entry.signedUrl)

@@ -276,6 +276,7 @@ export function ImageLightbox({
                   >
                     <img
                       src={entry.thumbSrc ?? entry.src}
+                      crossOrigin={entry.thumbSrc ? 'anonymous' : undefined}
                       alt=""
                       draggable={false}
                       className="size-full object-cover"
@@ -561,6 +562,7 @@ export function ImageGalleryGrid({
                 >
                   <img
                     src={item.thumbSrc ?? item.src}
+                    crossOrigin={item.thumbSrc ? 'anonymous' : undefined}
                     alt=""
                     draggable={false}
                     loading="lazy"
