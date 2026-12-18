@@ -81,7 +81,8 @@ export async function getOrderRecommended(orderId: string): Promise<OrderRecomme
 /** Все правки рекомендованного ремонта разом: сохранится либо всё, либо ничего. */
 export type RecommendedChanges = {
   added: RecommendedLineInput[]
-  updated: { id: string; quantity?: number; unitPrice?: number }[]
+  /** name и description меняются только у позиций «только для заказа». */
+  updated: { id: string; quantity?: number; unitPrice?: number; name?: string; description?: string }[]
   removed: string[]
   /** null — галочку не трогали. */
   approved: boolean | null
@@ -102,6 +103,9 @@ export async function saveRecommended(orderId: string, changes: RecommendedChang
       id: line.id,
       quantity: line.quantity ?? null,
       unit_price: line.unitPrice ?? null,
+      // Ключ передаём, только если название меняли: база отличает «не трогали» от пустого.
+      ...(line.name !== undefined ? { name: line.name } : {}),
+      ...(line.description !== undefined ? { description: line.description } : {}),
     })),
     removed: changes.removed,
     approved: changes.approved,

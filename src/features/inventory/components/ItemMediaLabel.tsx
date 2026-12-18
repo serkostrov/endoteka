@@ -69,6 +69,7 @@ export function ItemMediaSection({ item, canEdit }: { item: InventoryItem; canEd
     .map((photo) => ({
       id: photo.id,
       src: photo.signedUrl as string,
+      thumbSrc: photo.thumbUrl ?? undefined,
       alt: photo.fileName || 'Фото',
       title: photo.fileName || 'Фото',
     }))
@@ -100,11 +101,12 @@ export function ItemMediaSection({ item, canEdit }: { item: InventoryItem; canEd
     }
   }
 
-  async function handleSetCover(photoId: string) {
+  /** Кнопка «Сделать главной» на большом фото: фото встаёт первым и остаётся показанным. */
+  async function handleSetMain(photoId: string) {
     try {
       await setCover.mutateAsync(photoId)
-      toast.success('Обложка обновлена')
-      setViewerIndex(0)
+      setSelectedId(photoId)
+      toast.success('Главная фотография обновлена')
     } catch (error) {
       toast.error(getErrorMessage(error))
     }
@@ -122,6 +124,9 @@ export function ItemMediaSection({ item, canEdit }: { item: InventoryItem; canEd
             onSelect={setSelectedId}
             onOpen={setViewerIndex}
             onAdd={() => void handleAddPhotos()}
+            onSetMain={(photo) => {
+              if (photo.id) void handleSetMain(photo.id)
+            }}
             className="h-48"
           />
         ) : (
@@ -157,7 +162,9 @@ export function ItemMediaSection({ item, canEdit }: { item: InventoryItem; canEd
           canEdit
             ? async (entry) => {
                 if (entry.id) {
-                  await handleSetCover(entry.id)
+                  // Сообщение «Главная фотография обновлена» и ошибки показывает сам просмотр.
+                  await setCover.mutateAsync(entry.id)
+                  setSelectedId(entry.id)
                 }
               }
             : undefined

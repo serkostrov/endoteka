@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils'
 export type ImageLightboxItem = {
   id?: string
   src: string
+  /** Уменьшенная копия для превью; нет — берётся src. */
+  thumbSrc?: string
   alt?: string
   title?: string
 }
@@ -158,7 +160,7 @@ export function ImageLightbox({
     try {
       await onSetCover(item)
       onIndexChange?.(0)
-      toast.success('Обложка обновлена')
+      toast.success('Главная фотография обновлена')
     } catch (error) {
       toast.error(getErrorMessage(error))
     } finally {
@@ -273,7 +275,7 @@ export function ImageLightbox({
                     onClick={() => onIndexChange(thumbIndex)}
                   >
                     <img
-                      src={entry.src}
+                      src={entry.thumbSrc ?? entry.src}
                       alt=""
                       draggable={false}
                       className="size-full object-cover"
@@ -306,7 +308,7 @@ export function ImageLightbox({
               />
               {canSetCover ? (
                 <ViewerAction
-                  label={settingCover ? 'Сохранение…' : 'Сделать обложкой'}
+                  label={settingCover ? 'Сохранение…' : 'Сделать главной'}
                   icon={<ImageIcon className="size-4" />}
                   onClick={() => void handleSetCover()}
                 />
@@ -558,14 +560,15 @@ export function ImageGalleryGrid({
                   aria-label={item.alt || item.title || `Фото ${index + 1}`}
                 >
                   <img
-                    src={item.src}
+                    src={item.thumbSrc ?? item.src}
                     alt=""
                     draggable={false}
+                    loading="lazy"
                     className="size-full object-cover transition duration-200 group-hover:scale-[1.03]"
                   />
                   {index === 0 ? (
                     <span className="absolute top-1.5 left-1.5 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                      Обложка
+                      Главная
                     </span>
                   ) : null}
                   <span className="absolute right-1.5 bottom-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] tabular-nums text-white">

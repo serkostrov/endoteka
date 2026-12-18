@@ -11,7 +11,8 @@ import { useRegisterOrderCardSave } from './order-card-save-context'
 /** Позиция на экране; saved = false — добавлена, но ещё не сохранена. */
 export type RecommendedDraftLine = RecommendedLine & { saved: boolean }
 
-type LinePatch = { quantity?: number; unitPrice?: number }
+/** name и description — только у позиций «только для заказа». */
+type LinePatch = { quantity?: number; unitPrice?: number; name?: string; description?: string }
 
 type Draft = {
   added: RecommendedDraftLine[]
@@ -83,7 +84,14 @@ export function RecommendedDraftProvider({ orderId, children }: { orderId: strin
         if (!patch || draft.removed.includes(line.id)) return []
         const quantity = patch.quantity !== undefined && patch.quantity !== line.quantity ? patch.quantity : undefined
         const unitPrice = patch.unitPrice !== undefined && patch.unitPrice !== line.unitPrice ? patch.unitPrice : undefined
-        return quantity === undefined && unitPrice === undefined ? [] : [{ id: line.id, quantity, unitPrice }]
+        const name = patch.name !== undefined && patch.name.trim() !== line.name ? patch.name.trim() : undefined
+        const description =
+          patch.description !== undefined && patch.description.trim() !== line.description
+            ? patch.description.trim()
+            : undefined
+        return quantity === undefined && unitPrice === undefined && name === undefined && description === undefined
+          ? []
+          : [{ id: line.id, quantity, unitPrice, name, description }]
       }),
       removed: draft.removed.filter((id) => known.has(id)),
       approved: draft.approved !== null && draft.approved !== approvedSaved ? draft.approved : null,

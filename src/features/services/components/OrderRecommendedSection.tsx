@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { IconActionButton } from '@/components/shared/IconActionButton'
+import { MoneyInput } from '@/components/shared/MoneyInput'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -21,7 +22,9 @@ import { cn } from '@/lib/utils'
 
 import { OrderWorkCompositionDraftContext, useOrderWorkCompositionDraft } from '../lib/order-work-composition-draft'
 import type { ServiceTemplate } from '../services/services-service'
+import { OrderOnlyMark } from './OrderOnlyMark'
 import { OrderWorkCompositionSearch } from './OrderWorkCompositionSearch'
+import { RecommendedLineSheet } from './RecommendedLineSheet'
 
 const cellPad = 'px-2 py-1.5'
 
@@ -50,6 +53,8 @@ export function OrderRecommendedSection({
   const [adding, setAdding] = useState(false)
   const [removeTarget, setRemoveTarget] = useState<RecommendedDraftLine | null>(null)
   const [returnOpen, setReturnOpen] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const editLine = editId ? (lines.find((line) => line.id === editId) ?? null) : null
 
   const canToggle = rights.canEditWork || rights.canChangeStatus
   const busy = saving || writeOff.isPending
@@ -210,7 +215,13 @@ export function OrderRecommendedSection({
                   canEditPrice={rights.canEditPrices && rights.canEditWork}
                   canEdit={rights.canEditWork && (!line.writtenOff || canWriteOff)}
                   canWriteOff={canWriteOff}
-                  onOpen={line.itemId ? () => onOpenItem(line.itemId as string) : undefined}
+                  onOpen={
+                    line.itemId
+                      ? () => onOpenItem(line.itemId as string)
+                      : !line.templateId
+                        ? () => setEditId(line.id)
+                        : undefined
+                  }
                   onChange={(patch) => recommended.updateLine(line.id, patch)}
                   // Подтверждаем, только если позиция уже сохранена: свежую строку убираем сразу.
                   onRemove={() => (line.saved ? setRemoveTarget(line) : recommended.removeLine(line.id))}
@@ -227,6 +238,19 @@ export function OrderRecommendedSection({
       </Table>
       {open ? search : null}
 
+      <RecommendedLineSheet
+        line={editLine}
+        open={Boolean(editLine)}
+        onOpenChange={(next) => {
+          if (!next) setEditId(null)
+        }}
+        canEdit={rights.canEditWork && !(editLine?.writtenOff && !canWriteOff)}
+        canEditPrice={rights.canEditPrices && rights.canEditWork}
+        seePrices={rights.seePrices}
+        onApply={(patch) => {
+          if (editLine) recommended.updateLine(editLine.id, patch)
+        }}
+      />
       <ConfirmDialog
         open={Boolean(removeTarget)}
         title="Убрать из рекомендованного ремонта"
@@ -328,6 +352,7 @@ function RecommendedRow({
               {line.name}
             </span>
           )}
+          {!line.itemId && !line.templateId ? <OrderOnlyMark /> : null}
           {line.code ? <span className="truncate text-[11px] text-muted-foreground">{line.code}</span> : null}
           {canWriteOffNow && line.itemId ? (
             line.writtenOff ? (
@@ -353,14 +378,12 @@ function RecommendedRow({
       </TableCell>
       <TableCell className={cn(cellPad, 'text-right whitespace-nowrap')}>
         {!seePrices ? null : canEditPrice ? (
-          <NumberInput
-            label="Цена"
+          <MoneyInput
+            aria-label="Цена"
             priceKey={line.id}
             value={line.unitPrice}
-            min={0}
-            step="0.01"
             disabled={busy}
-            className="md:min-w-[6.5rem]"
+            className="h-7 w-full min-w-0 border-transparent bg-transparent px-1 text-right text-sm text-inherit shadow-none tabular-nums hover:border-border hover:bg-background focus-visible:border-input focus-visible:bg-background disabled:opacity-100 md:min-w-[6.5rem]"
             onCommit={(next) => onChange({ unitPrice: next })}
           />
         ) : (

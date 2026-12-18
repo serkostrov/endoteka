@@ -41,6 +41,7 @@ export function ReferenceItemPhotos({ referenceItemId, canEdit, layout = 'strip'
     .map((photo) => ({
       id: photo.id,
       src: photo.signedUrl as string,
+      thumbSrc: photo.thumbUrl ?? undefined,
       alt: photo.fileName || 'Фото',
       title: photo.fileName || 'Фото',
     }))
@@ -75,8 +76,8 @@ export function ReferenceItemPhotos({ referenceItemId, canEdit, layout = 'strip'
   async function handleSetCover(photoId: string) {
     try {
       await setCover.mutateAsync(photoId)
-      toast.success('Обложка обновлена')
-      setViewerIndex(0)
+      setSelectedId(photoId)
+      toast.success('Главная фотография обновлена')
     } catch (error) {
       toast.error(getErrorMessage(error))
     }
@@ -93,6 +94,9 @@ export function ReferenceItemPhotos({ referenceItemId, canEdit, layout = 'strip'
           onSelect={setSelectedId}
           onOpen={setViewerIndex}
           onAdd={() => void handleAddPhotos()}
+          onSetMain={(photo) => {
+            if (photo.id) void handleSetCover(photo.id)
+          }}
         />
       ) : (
         <EntityPhotoStrip
@@ -138,6 +142,7 @@ export function ReferenceItemPhotos({ referenceItemId, canEdit, layout = 'strip'
                   return
                 }
                 await setCover.mutateAsync(entry.id)
+                setSelectedId(entry.id)
               }
             : undefined
         }

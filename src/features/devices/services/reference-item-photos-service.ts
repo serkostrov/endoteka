@@ -1,4 +1,5 @@
 import { toAppError } from '@/lib/errors'
+import { thumbPathFor, uploadImageThumbnail } from '@/lib/image-thumbnail'
 import { getSupabase } from '@/lib/supabase/client'
 
 const PHOTOS_BUCKET = 'reference-item-photos'
@@ -17,6 +18,8 @@ export type ReferenceItemPhoto = {
   sortOrder: number
   createdAt: string
   signedUrl: string | null
+  /** Уменьшенная копия для превью; null — копии нет, показывать оригинал. */
+  thumbUrl: string | null
 }
 
 function resolvePhotoMime(file: File): string | null {
@@ -58,21 +61,30 @@ export async function listReferenceItemPhotos(referenceItemId: string): Promise<
   }
 
   const rows = data ?? []
-  return Promise.all(
-    rows.map(async (row) => {
-      const signed = await getSupabase().storage.from(PHOTOS_BUCKET).createSignedUrl(row.file_path, 3600)
-      return {
-        id: row.id,
-        filePath: row.file_path,
-        fileName: row.file_name,
-        mimeType: row.mime_type,
-        fileSize: row.file_size,
-        sortOrder: row.sort_order,
-        createdAt: row.created_at,
-        signedUrl: signed.data?.signedUrl ?? null,
-      }
-    }),
-  )
+  if (rows.length === 0) {
+    return []
+  }
+  const bucket = getSupabase().storage.from(PHOTOS_BUCKET)
+  const paths = rows.map((row) => row.file_path)
+  const [originals, thumbs] = await Promise.all([
+    bucket.createSignedUrls(paths, 3600),
+    bucket.createSignedUrls(paths.map(thumbPathFor), 3600),
+  ])
+  return rows.map((row, index) => {
+    const original = originals.data?.[index]
+    const thumb = thumbs.data?.[index]
+    return {
+      id: row.id,
+      filePath: row.file_path,
+      fileName: row.file_name,
+      mimeType: row.mime_type,
+      fileSize: row.file_size,
+      sortOrder: row.sort_order,
+      createdAt: row.created_at,
+      signedUrl: original && !original.error ? original.signedUrl : null,
+      thumbUrl: thumb && !thumb.error ? thumb.signedUrl : null,
+    }
+  })
 }
 
 export async function uploadReferenceItemPhoto(referenceItemId: string, file: File): Promise<void> {
@@ -108,6 +120,7 @@ export async function uploadReferenceItemPhoto(referenceItemId: string, file: Fi
     await supabase.storage.from(PHOTOS_BUCKET).remove([path])
     throw toAppError(error, 'Не удалось сохранить фото.')
   }
+  await uploadImageThumbnail(supabase.storage.from(PHOTOS_BUCKET), path, file)
 }
 
 export async function deleteReferenceItemPhoto(photoId: string, filePath: string | null): Promise<void> {
@@ -120,7 +133,7 @@ export async function deleteReferenceItemPhoto(photoId: string, filePath: string
   }
   const path = filePath || data
   if (path) {
-    await supabase.storage.from(PHOTOS_BUCKET).remove([path])
+    await supabase.storage.from(PHOTOS_BUCKET).remove([path, thumbPathFor(path)])
   }
 }
 
@@ -129,6 +142,6 @@ export async function setReferenceItemPhotoCover(photoId: string): Promise<void>
     target_photo_id: photoId,
   })
   if (error) {
-    throw toAppError(error, 'Не удалось обновить обложку.')
+    throw toAppError(error, 'Не удалось сделать фото главным.')
   }
 }

@@ -9,6 +9,7 @@ import {
   type InventoryReceiptStatus as ReceiptStatus,
   type InventoryWriteOffStatus as WriteOffStatus,
 } from '@/lib/constants/inventory'
+import { THUMB_SUFFIX, thumbPathFor, uploadImageThumbnail } from '@/lib/image-thumbnail'
 import { getSupabase } from '@/lib/supabase/client'
 import type { Json } from '@/types/database'
 
@@ -486,15 +487,29 @@ function applyInventoryItemSearch<T extends { or: (filter: string) => T }>(query
   return next
 }
 
+/**
+ * Ссылки на главные фото для списков. Сначала берётся уменьшенная копия (десятки КБ),
+ * если её ещё нет — оригинал. Ключ в ответе — путь оригинала.
+ */
 export async function signCoverPaths(paths: string[]) {
   const unique = [...new Set(paths.filter(Boolean))]
   const signedByPath = new Map<string, string>()
   if (unique.length === 0) {
     return signedByPath
   }
-  const { data: signed } = await getSupabase()
-    .storage.from(ITEM_PHOTOS_BUCKET)
-    .createSignedUrls(unique, 3600)
+  const bucket = getSupabase().storage.from(ITEM_PHOTOS_BUCKET)
+  const { data: thumbs } = await bucket.createSignedUrls(unique.map(thumbPathFor), 3600)
+  for (const [index, entry] of (thumbs ?? []).entries()) {
+    const original = entry.path?.endsWith(THUMB_SUFFIX) ? entry.path.slice(0, -THUMB_SUFFIX.length) : unique[index]
+    if (original && entry.signedUrl && !entry.error) {
+      signedByPath.set(original, entry.signedUrl)
+    }
+  }
+  const missing = unique.filter((path) => !signedByPath.has(path))
+  if (missing.length === 0) {
+    return signedByPath
+  }
+  const { data: signed } = await bucket.createSignedUrls(missing, 3600)
   for (const entry of signed ?? []) {
     if (entry.path && entry.signedUrl && !entry.error) {
       signedByPath.set(entry.path, entry.signedUrl)
@@ -1490,6 +1505,8 @@ export type InventoryItemPhoto = {
   sortOrder: number
   createdAt: string
   signedUrl: string | null
+  /** Уменьшенная копия для превью; null — копии нет, показывать оригинал. */
+  thumbUrl: string | null
 }
 
 export async function setInventoryItemLabel(
@@ -1516,23 +1533,30 @@ export async function listInventoryItemPhotos(itemId: string): Promise<Inventory
   }
 
   const rows = data ?? []
-  return Promise.all(
-    rows.map(async (row) => {
-      const signed = await getSupabase()
-        .storage.from(ITEM_PHOTOS_BUCKET)
-        .createSignedUrl(row.file_path, 3600)
-      return {
-        id: row.id,
-        filePath: row.file_path,
-        fileName: row.file_name,
-        mimeType: row.mime_type,
-        fileSize: row.file_size,
-        sortOrder: row.sort_order,
-        createdAt: row.created_at,
-        signedUrl: signed.data?.signedUrl ?? null,
-      }
-    }),
-  )
+  if (rows.length === 0) {
+    return []
+  }
+  const bucket = getSupabase().storage.from(ITEM_PHOTOS_BUCKET)
+  const paths = rows.map((row) => row.file_path)
+  const [originals, thumbs] = await Promise.all([
+    bucket.createSignedUrls(paths, 3600),
+    bucket.createSignedUrls(paths.map(thumbPathFor), 3600),
+  ])
+  return rows.map((row, index) => {
+    const original = originals.data?.[index]
+    const thumb = thumbs.data?.[index]
+    return {
+      id: row.id,
+      filePath: row.file_path,
+      fileName: row.file_name,
+      mimeType: row.mime_type,
+      fileSize: row.file_size,
+      sortOrder: row.sort_order,
+      createdAt: row.created_at,
+      signedUrl: original && !original.error ? original.signedUrl : null,
+      thumbUrl: thumb && !thumb.error ? thumb.signedUrl : null,
+    }
+  })
 }
 
 export function validateInventoryItemPhoto(file: File): void {
@@ -1599,6 +1623,7 @@ export async function uploadInventoryItemPhoto(itemId: string, file: File): Prom
     await supabase.storage.from(ITEM_PHOTOS_BUCKET).remove([path])
     throw toAppError(error, 'Не удалось сохранить фото.')
   }
+  await uploadImageThumbnail(supabase.storage.from(ITEM_PHOTOS_BUCKET), path, file)
 }
 
 export async function deleteInventoryItemPhoto(photoId: string, filePath: string | null): Promise<void> {
@@ -1611,7 +1636,7 @@ export async function deleteInventoryItemPhoto(photoId: string, filePath: string
   }
   const path = filePath || data
   if (path) {
-    await supabase.storage.from(ITEM_PHOTOS_BUCKET).remove([path])
+    await supabase.storage.from(ITEM_PHOTOS_BUCKET).remove([path, thumbPathFor(path)])
   }
 }
 
@@ -1620,7 +1645,7 @@ export async function setInventoryItemPhotoCover(photoId: string): Promise<void>
     target_photo_id: photoId,
   })
   if (error) {
-    throw toAppError(error, 'Не удалось сделать фото обложкой.')
+    throw toAppError(error, 'Не удалось сделать фото главным.')
   }
 }
 

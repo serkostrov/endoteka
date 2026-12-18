@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Briefcase, Pin, Trash2, Wrench } from 'lucide-react'
+import { Briefcase, Trash2, Wrench } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { IconActionButton } from '@/components/shared/IconActionButton'
+import { MoneyInput } from '@/components/shared/MoneyInput'
 import { SectionCard } from '@/components/shared/SectionCard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -33,7 +34,6 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useHasPermission } from '@/features/auth'
 import { useOrderRights } from '@/features/orders/hooks/use-order-rights'
 import { useOrder } from '@/features/orders/hooks/use-orders'
@@ -55,6 +55,7 @@ import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
+import { OrderOnlyMark } from './OrderOnlyMark'
 import { OrderProfitLine, OrderProfitRow } from './OrderProfitPanel'
 import { OrderRecommendedSection, WorkColumns } from './OrderRecommendedSection'
 import { ServiceTemplateSheet } from './ServiceTemplateSheet'
@@ -1142,17 +1143,6 @@ function InlineNumberField({
     workDraft.updateLine(line.key, { quantity: next })
   }
 
-  function commitPrice(raw: string) {
-    const parsed = Number(raw)
-    if (!Number.isFinite(parsed) || parsed === current) {
-      return
-    }
-    if (parsed < 0) {
-      toast.error('Цена не может быть отрицательной')
-      return
-    }
-    workDraft.updateLine(line.key, { unitPrice: parsed })
-  }
 
   const textAlign = align === 'left' ? 'text-left' : 'text-right'
   const justify = align === 'left' ? 'justify-start' : 'justify-end'
@@ -1209,13 +1199,11 @@ function InlineNumberField({
   }
 
   return (
-    <Input
-      key={`${line.key}-${field}-${current}`}
-      type="number"
-      min={0}
-      step="0.01"
+    <MoneyInput
+      value={current}
+      onCommit={(next) => workDraft.updateLine(line.key, { unitPrice: next })}
       aria-label="Цена"
-      data-price-key={line.key}
+      priceKey={line.key}
       className={cn(
         spinless,
         'h-8 w-full min-w-0 border-border/60 bg-background px-1.5 text-sm shadow-none tabular-nums md:ml-auto md:h-7 md:min-w-[6.5rem] md:max-w-[8rem] md:border-transparent md:bg-transparent',
@@ -1223,17 +1211,9 @@ function InlineNumberField({
         'hover:border-border hover:bg-background',
         'focus-visible:border-input focus-visible:bg-background focus-visible:ring-1',
       )}
-      defaultValue={current}
       disabled={workDraft.saving}
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
-      onFocus={(event) => event.target.select()}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.currentTarget.blur()
-        }
-      }}
-      onBlur={(event) => commitPrice(event.target.value)}
     />
   )
 }
@@ -1252,24 +1232,4 @@ function groupDraftLines(lines: WorkDraftLine[]): ActorGroup[] {
       lines: actorLines.sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     }))
     .sort((a, b) => a.actorName.localeCompare(b.actorName, 'ru'))
-}
-
-/** Метка «только для заказа»: позиции нет в справочнике. Иконка вместо текста, чтобы не обрезать название. */
-function OrderOnlyMark() {
-  return (
-    <Tooltip delayDuration={150}>
-      <TooltipTrigger asChild>
-        <span
-          className="inline-flex size-5 shrink-0 items-center justify-center self-center rounded-md bg-[#F1F3F5] text-[#6C757D]"
-          aria-label="Только для заказа"
-          role="img"
-        >
-          <Pin className="size-3" aria-hidden="true" />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top" className="px-2 py-1 text-xs">
-        Только для заказа — этой позиции нет в справочнике
-      </TooltipContent>
-    </Tooltip>
-  )
 }

@@ -16,6 +16,8 @@ import { Permission } from '@/lib/constants/permissions'
 import { routes } from '@/lib/constants/routes'
 import { cn } from '@/lib/utils'
 
+import { PhotoThumbnailsCard } from './PhotoThumbnailsCard'
+
 type SettingsLink = {
   to: string
   title: string
@@ -26,6 +28,10 @@ type SettingsLink = {
 export function SettingsHubScreen() {
   const canEditTemplates = useHasPermission(Permission.DocumentsEditTemplates)
   const canReadAudit = useHasPermission(Permission.AuditRead)
+  // Копии кладутся в хранилища склада и моделей: нужны оба права (у Руководителя есть всегда).
+  const canReceive = useHasPermission(Permission.InventoryReceive)
+  const canEditModels = useHasPermission(Permission.DevicesEditModels)
+  const canMakeThumbnails = canReceive && canEditModels
 
   const links: SettingsLink[] = [
     {
@@ -86,6 +92,8 @@ export function SettingsHubScreen() {
           <SettingsHubLink key={item.to} {...item} />
         ))}
       </div>
+
+      {canMakeThumbnails ? <PhotoThumbnailsCard /> : null}
     </div>
   )
 }

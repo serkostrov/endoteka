@@ -209,7 +209,7 @@ function PhotoTile({
       )}
       {isCover ? (
         <span className="pointer-events-none absolute top-1.5 left-1.5 z-[1] rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
-          Обложка
+          Главная
         </span>
       ) : null}
       {showAdd && canEdit ? (
@@ -242,7 +242,7 @@ function PhotoTile({
             onSetCover(photo)
           }}
         >
-          {compact ? 'Обложка' : 'Сделать обложкой'}
+          {compact ? 'Главная' : 'Сделать главной'}
         </button>
       ) : null}
     </div>

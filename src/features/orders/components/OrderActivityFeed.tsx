@@ -1060,6 +1060,8 @@ type RecommendedChange = {
   unitPrice: number | null
   fromQuantity: number | null
   fromUnitPrice: number | null
+  /** Прежнее название, если позицию переименовали. */
+  fromName: string | null
 }
 
 function recommendedLines(event: OrderJournalEvent): RecommendedChange[] {
@@ -1073,6 +1075,7 @@ function recommendedLines(event: OrderJournalEvent): RecommendedChange[] {
     unitPrice: payloadNumber(line, 'unit_price'),
     fromQuantity: payloadNumber(line, 'from_quantity'),
     fromUnitPrice: payloadNumber(line, 'from_unit_price'),
+    fromName: payloadString(line, 'from_name') ?? null,
   }))
 }
 
@@ -1100,6 +1103,11 @@ function RecommendedCard({ event }: { event: OrderJournalEvent }) {
                 {group.map((line, index) => (
                   <li key={index} className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0 break-words">
+                      {line.fromName && line.fromName !== line.name ? (
+                        <>
+                          <s className="text-muted-foreground">{line.fromName}</s> →{' '}
+                        </>
+                      ) : null}
                       {line.name}{' '}
                       <span className="whitespace-nowrap text-muted-foreground tabular-nums">
                         ×{' '}
