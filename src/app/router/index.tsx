@@ -17,6 +17,8 @@ const DashboardPage = lazyNamedPage(() => import('@/pages/DashboardPage'), 'Dash
 const OrderNewPage = lazyNamedPage(() => import('@/pages/OrderNewPage'), 'OrderNewPage')
 const OrdersPage = lazyNamedPage(() => import('@/pages/OrdersPage'), 'OrdersPage')
 const AssembliesPage = lazyNamedPage(() => import('@/pages/AssembliesPage'), 'AssembliesPage')
+const RepairQueuePage = lazyNamedPage(() => import('@/pages/RepairQueuePage'), 'RepairQueuePage')
+const RepairReportPage = lazyNamedPage(() => import('@/pages/RepairReportPage'), 'RepairReportPage')
 const TasksPage = lazyNamedPage(() => import('@/pages/TasksPage'), 'TasksPage')
 const CustomersPage = lazyNamedPage(() => import('@/pages/CustomersPage'), 'CustomersPage')
 const DevicesPage = lazyNamedPage(() => import('@/pages/DevicesPage'), 'DevicesPage')
@@ -111,6 +113,7 @@ const router = createBrowserRouter([
             element: <RequirePermission permission={Permission.OrdersRead} />,
             children: [
               { path: routes.orders, element: <OrdersPage /> },
+              { path: routes.repairQueue, element: <RepairQueuePage /> },
               { path: routes.order, element: <DetailSheetRedirect listPath={routes.orders} param="order" /> },
               { path: routes.assemblies, element: <AssembliesPage /> },
               {
@@ -118,6 +121,10 @@ const router = createBrowserRouter([
                 element: <DetailSheetRedirect listPath={routes.assemblies} param="assembly" />,
               },
             ],
+          },
+          {
+            element: <RequirePermission permission={Permission.OrdersRepairReport} />,
+            children: [{ path: routes.repairReport, element: <RepairReportPage /> }],
           },
           {
             element: <RequirePermission permission={Permission.TasksRead} />,

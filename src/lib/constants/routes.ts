@@ -3,6 +3,8 @@ export const routes = {
   home: '/',
   orders: '/orders',
   ordersNew: '/orders/new',
+  repairQueue: '/orders/queue',
+  repairReport: '/orders/report',
   order: '/orders/:id',
   assemblies: '/assemblies',
   assembly: '/assemblies/:id',

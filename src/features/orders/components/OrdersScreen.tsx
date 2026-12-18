@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ChartColumn, ListOrdered, Plus } from 'lucide-react'
 
 import { ErrorState } from '@/components/shared/ErrorState'
 import { FilterBar } from '@/components/shared/FilterBar'
@@ -29,6 +29,7 @@ import {
   type DeadlineState,
 } from '@/lib/constants/orders'
 import { Permission } from '@/lib/constants/permissions'
+import { routes } from '@/lib/constants/routes'
 import { ReferenceSetCode } from '@/lib/constants/references'
 import { getErrorMessage } from '@/lib/errors'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
@@ -101,6 +102,8 @@ const PRESET_FILTER_CLEAR = { attention: null, active: null, deadline: null } as
 export function OrdersScreen() {
   const { user } = useAuth()
   const canCreate = useHasPermission(Permission.OrdersCreate)
+  // Отчёт по ремонтам — по своему праву (по решению владельца — только Руководитель).
+  const canSeeRepairReport = useHasPermission(Permission.OrdersRepairReport)
   const [searchParams, setSearchParams] = useSearchParams()
   const [search, setSearch] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -397,6 +400,24 @@ export function OrdersScreen() {
       <PageHeader
         title="Заказы"
         titleExtra={<OrdersViewSwitcher value={view} onChange={setView} />}
+        actions={
+          <div className="hidden items-center gap-1.5 sm:flex">
+            <Button asChild type="button" variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-[13px]">
+              <Link to={routes.repairQueue}>
+                <ListOrdered className="size-4" aria-hidden="true" />
+                Очередь ремонта
+              </Link>
+            </Button>
+            {canSeeRepairReport ? (
+              <Button asChild type="button" variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-[13px]">
+                <Link to={routes.repairReport}>
+                  <ChartColumn className="size-4" aria-hidden="true" />
+                  Отчёт по ремонтам
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        }
         description={
           isList
             ? 'Все ремонтные заказы в виде таблицы.'

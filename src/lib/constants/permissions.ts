@@ -13,6 +13,9 @@ export const Permission = {
   OrdersEditPrices: 'orders:edit_prices',
   OrdersEditClosed: 'orders:edit_closed',
   OrdersComment: 'orders:comment',
+  /** Очередь ремонта всех инженеров и распределение. Без него — только своя очередь. */
+  OrdersRepairQueue: 'orders:repair_queue',
+  OrdersRepairReport: 'orders:repair_report',
   CustomersRead: 'customers:read',
   CustomersCreate: 'customers:create',
   CustomersUpdate: 'customers:update',

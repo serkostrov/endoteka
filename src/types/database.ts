@@ -2066,6 +2066,43 @@ export type Database = {
       }
       get_order_recommended: { Args: { p_order_id: string }; Returns: Json }
       save_order_recommended: { Args: { p_order_id: string; p_data: Json }; Returns: undefined }
+      list_repair_queue: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          number: string
+          number_seq: number
+          device_label: string
+          serial_number: string
+          status_code: string
+          status_name: string
+          responsible_id: string | null
+          responsible_name: string
+          deadline: string | null
+          deadline_state: string
+          status_since: string
+          queue_position: number | null
+        }[]
+      }
+      list_repair_engineers: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; full_name: string; role_name: string }[]
+      }
+      set_repair_queue: { Args: { p_responsible: string | null; p_order_ids: string[] }; Returns: undefined }
+      repair_report: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          order_id: string
+          number: string
+          number_seq: number
+          device_label: string
+          responsible_id: string | null
+          responsible_name: string
+          done_at: string
+          total: number | null
+          purchase_cost: number
+        }[]
+      }
       write_off_order_recommended_line: { Args: { p_line_id: string }; Returns: undefined }
       set_order_repair_choice: {
         Args: { p_order_id: string; p_approved: boolean; p_confirmed: boolean }

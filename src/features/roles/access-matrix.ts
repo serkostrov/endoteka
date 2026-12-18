@@ -64,6 +64,7 @@ export const accessSections: AccessSection[] = [
         inOrders: true,
       },
       toggle('Удалять заказы и чужие файлы', Permission.OrdersDelete),
+      toggle('Очередь ремонта всех инженеров и распределение', Permission.OrdersRepairQueue),
     ],
   },
   {
@@ -77,6 +78,7 @@ export const accessSections: AccessSection[] = [
         value: (has) => (has(Permission.InventoryRead) ? 'yes' : 'no'),
       },
       toggle('Видеть прибыль и деньги на Главной', Permission.FinanceRead),
+      toggle('Отчёт по ремонтам', Permission.OrdersRepairReport),
     ],
   },
   {

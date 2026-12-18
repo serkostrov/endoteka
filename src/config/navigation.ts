@@ -318,6 +318,14 @@ export function getBreadcrumbs(pathname: string, items: NavItem[] = flattenNavIt
     return [...crumbs, { label: 'Заказы', to: routes.orders }, { label: 'Новый заказ' }]
   }
 
+  if (pathname === routes.repairQueue) {
+    return [...crumbs, { label: 'Заказы', to: routes.orders }, { label: 'Очередь ремонта' }]
+  }
+
+  if (pathname === routes.repairReport) {
+    return [...crumbs, { label: 'Заказы', to: routes.orders }, { label: 'Отчёт по ремонтам' }]
+  }
+
   if (pathname.endsWith('/print')) {
     const current = matchNavItem(pathname, items)
     if (current) {
