@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
 
 import { EntitySheetLink } from '@/components/shared/EntitySheetLink'
@@ -24,6 +25,8 @@ type CustomerFieldsProps = {
   hideName?: boolean
   /** Карточка: сетка 2 колонки. */
   layout?: 'form' | 'card'
+  /** Кнопка «Заполнить по ИНН»: у организации ИНН тогда стоит первым, кнопка рядом. */
+  innAction?: ReactNode
 }
 
 export function CustomerFields({
@@ -33,6 +36,7 @@ export function CustomerFields({
   hideKind = false,
   hideName = false,
   layout = 'form',
+  innAction,
 }: CustomerFieldsProps) {
   const kind = form.watch('kind')
   const inn = form.watch('inn')
@@ -41,6 +45,7 @@ export function CustomerFields({
   const matchesQuery = useCustomerInnMatches(disabled ? '' : debouncedInn, excludeCustomerId)
   const matches = matchesQuery.data ?? []
   const card = layout === 'card'
+  const innFirst = isOrg && Boolean(innAction)
 
   return (
     <div className={cn(card ? 'space-y-3' : 'space-y-4')}>
@@ -95,6 +100,16 @@ export function CustomerFields({
         />
       )}
 
+      {innFirst ? (
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <TextField form={form} name="inn" label="ИНН" disabled={disabled} inputMode="numeric" />
+          </div>
+          {/* Отступ сверху — высота подписи поля, чтобы кнопка стояла вровень с вводом. */}
+          <div className="mt-[22px] flex h-9 items-center">{innAction}</div>
+        </div>
+      ) : null}
+
       {hideName ? null : (
         <FormField
           control={form.control}
@@ -144,7 +159,9 @@ export function CustomerFields({
           type="email"
           autoComplete="off"
         />
-        <TextField form={form} name="inn" label="ИНН" disabled={disabled} inputMode="numeric" />
+        {innFirst ? null : (
+          <TextField form={form} name="inn" label="ИНН" disabled={disabled} inputMode="numeric" />
+        )}
         {isOrg ? (
           <TextField form={form} name="kpp" label="КПП" disabled={disabled} inputMode="numeric" />
         ) : null}

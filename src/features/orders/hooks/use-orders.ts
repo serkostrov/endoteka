@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { useWarrantyDefaults } from '@/features/devices/hooks/use-devices'
 import { queryKeys } from '@/lib/query-keys'
 
 import {
@@ -11,6 +12,7 @@ import {
   getAvailableOrderTransitions,
   getOrder,
   getOrderAppSettings,
+  getOrderWarranty,
   listOrderAttachments,
   listOrders,
   listTransitionRuleTypes,
@@ -185,6 +187,25 @@ export function useBulkAssignResponsible() {
       await invalidateOrder(queryClient)
     },
   })
+}
+
+/**
+ * Даты для окна «Выдача и гарантия». Заказ уже выдавали с гарантией — показываем её даты,
+ * чтобы повторная выдача не сдвинула срок незаметно. Иначе — срок по умолчанию от сегодня.
+ */
+export function useWarrantyPeriod(orderId: string | null, enabled: boolean): { start: string; end: string } {
+  const defaultsQuery = useWarrantyDefaults(enabled)
+  const savedQuery = useQuery({
+    queryKey: queryKeys.orders.warranty(orderId ?? ''),
+    queryFn: () => getOrderWarranty(orderId ?? ''),
+    enabled: enabled && Boolean(orderId),
+  })
+  if (enabled && orderId && savedQuery.isPending) {
+    return { start: '', end: '' }
+  }
+  return (
+    savedQuery.data ?? { start: defaultsQuery.data?.startsOn ?? '', end: defaultsQuery.data?.endsOn ?? '' }
+  )
 }
 
 export function useMoveOrderStatus() {

@@ -2,14 +2,13 @@ import { type DragEvent, type ReactNode, useMemo, useRef, useState } from 'react
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { useWarrantyDefaults } from '@/features/devices/hooks/use-devices'
 import { orderBoardColumns } from '@/lib/constants/orders'
 import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
 import { OrderDeadlineHint } from './OrderBadges'
 import { OrderStatusMenu } from './OrderStatusActions'
-import { useMoveOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
+import { useMoveOrderStatus, useOrderStatusCatalog, useWarrantyPeriod } from '../hooks/use-orders'
 import { useRepairChoice } from '../hooks/use-repair-choice'
 import { useOrderRights } from '../hooks/use-order-rights'
 import { groupStatusCatalog, hexToRgba, isClosedStatusGroup, type OrderStatusCatalogItem } from '../lib/status-catalog'
@@ -54,9 +53,9 @@ export function OrderKanbanBoard({ orders, showClosed = false, onOpenOrder }: Or
   const [warrantyDraft, setWarrantyDraft] = useState<{ start: string; end: string } | null>(null)
   const isIssue = Boolean(pending?.status.requiresWarranty)
   const isDestructive = Boolean(pending?.status.isDestructive)
-  const defaultsQuery = useWarrantyDefaults(Boolean(pending) && Boolean(isIssue))
-  const warrantyStart = warrantyDraft?.start ?? defaultsQuery.data?.startsOn ?? ''
-  const warrantyEnd = warrantyDraft?.end ?? defaultsQuery.data?.endsOn ?? ''
+  const warrantyPeriod = useWarrantyPeriod(pending?.order.id ?? null, isIssue)
+  const warrantyStart = warrantyDraft?.start ?? warrantyPeriod.start
+  const warrantyEnd = warrantyDraft?.end ?? warrantyPeriod.end
 
   async function applyStatus(
     order: OrderListItem,

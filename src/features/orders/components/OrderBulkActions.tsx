@@ -22,7 +22,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useCurrentUser, useHasPermission } from '@/features/auth'
-import { useWarrantyDefaults } from '@/features/devices/hooks/use-devices'
 import { useCreateDocument, useDocumentTemplates } from '@/features/documents/hooks/use-documents'
 import { useActiveEmployees } from '@/features/users/hooks/use-users'
 import { openPrintWindow, printDocumentsInWindow } from '@/features/documents/print-documents'
@@ -33,7 +32,13 @@ import { getErrorMessage } from '@/lib/errors'
 import { deferOpenModal } from '@/lib/ui/release-body-pointer-events'
 import { formatInteger } from '@/lib/utils/number'
 
-import { useBulkAssignResponsible, useDeleteOrder, useMoveOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
+import {
+  useBulkAssignResponsible,
+  useDeleteOrder,
+  useMoveOrderStatus,
+  useOrderStatusCatalog,
+  useWarrantyPeriod,
+} from '../hooks/use-orders'
 import { useRepairChoice } from '../hooks/use-repair-choice'
 import {
   formatCourierPhone,
@@ -86,9 +91,9 @@ export function OrderBulkActions({ selectedIds, onClear }: OrderBulkActionsProps
   const [statusPending, setStatusPending] = useState(false)
 
   const isIssue = Boolean(statusTarget?.requiresWarranty)
-  const defaultsQuery = useWarrantyDefaults(Boolean(statusTarget) && isIssue)
-  const warrantyStart = warrantyDraft?.start ?? defaultsQuery.data?.startsOn ?? ''
-  const warrantyEnd = warrantyDraft?.end ?? defaultsQuery.data?.endsOn ?? ''
+  const warrantyPeriod = useWarrantyPeriod(count === 1 ? (selectedIds[0] ?? null) : null, isIssue)
+  const warrantyStart = warrantyDraft?.start ?? warrantyPeriod.start
+  const warrantyEnd = warrantyDraft?.end ?? warrantyPeriod.end
 
   const groups = useMemo(
     () => groupStatusCatalog((catalogQuery.data ?? []).filter((item) => item.isActive)),

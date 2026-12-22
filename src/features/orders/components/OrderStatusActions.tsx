@@ -12,13 +12,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useWarrantyDefaults } from '@/features/devices/hooks/use-devices'
 import { getErrorMessage } from '@/lib/errors'
 import { deferOpenModal } from '@/lib/ui/release-body-pointer-events'
 import { cn } from '@/lib/utils'
 
 import { OrderStatusBadge } from './OrderBadges'
-import { useChangeOrderStatus, useOrderStatusCatalog } from '../hooks/use-orders'
+import { useChangeOrderStatus, useOrderStatusCatalog, useWarrantyPeriod } from '../hooks/use-orders'
 import { useOrderRights } from '../hooks/use-order-rights'
 import { useRepairChoice } from '../hooks/use-repair-choice'
 import { useRecommendedUnsaved } from '../lib/recommended-draft'
@@ -41,10 +40,10 @@ export function OrderStatusMenu({ orderId, statusCode, statusName, compact = fal
   const [target, setTarget] = useState<OrderStatusCatalogItem | null>(null)
   const [warrantyDraft, setWarrantyDraft] = useState<{ start: string; end: string } | null>(null)
   const isIssue = Boolean(target?.requiresWarranty)
-  const defaultsQuery = useWarrantyDefaults(Boolean(target) && Boolean(isIssue))
+  const warrantyPeriod = useWarrantyPeriod(orderId, isIssue)
   const isDestructive = Boolean(target?.isDestructive)
-  const warrantyStart = warrantyDraft?.start ?? defaultsQuery.data?.startsOn ?? ''
-  const warrantyEnd = warrantyDraft?.end ?? defaultsQuery.data?.endsOn ?? ''
+  const warrantyStart = warrantyDraft?.start ?? warrantyPeriod.start
+  const warrantyEnd = warrantyDraft?.end ?? warrantyPeriod.end
   const groups = groupStatusCatalog((catalogQuery.data ?? []).filter((item) => item.isActive && item.code !== statusCode))
 
   async function applyStatus(status: OrderStatusCatalogItem, warranty?: { start: string; end: string } | null) {

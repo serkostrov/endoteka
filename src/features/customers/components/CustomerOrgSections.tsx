@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CustomerKind } from '@/lib/constants/customers'
 import { getErrorMessage } from '@/lib/errors'
 import { getInitials } from '@/lib/utils/initials'
+import { formatJobTitle } from '@/lib/utils/job-title'
 import { formatRuPhone, RU_PHONE_PLACEHOLDER } from '@/lib/utils/phone'
 import { cn } from '@/lib/utils'
 
@@ -152,7 +153,7 @@ export function OrgDirectorLine({ customerId }: { customerId: string }) {
   if (!details?.directorName) return null
   return (
     <p className="text-[13px] text-[#495057]">
-      {details.directorPosition || 'Руководитель'}: <span className="font-semibold">{details.directorName}</span>
+      {formatJobTitle(details.directorPosition) || 'Руководитель'}: <span className="font-semibold">{details.directorName}</span>
     </p>
   )
 }
@@ -177,6 +178,7 @@ export function Field({
   className,
   phone,
   placeholder,
+  format,
 }: {
   label: string
   value: string
@@ -185,6 +187,8 @@ export function Field({
   /** Поле телефона: маска «+7 (XXX) XXX-XX-XX». */
   phone?: boolean
   placeholder?: string
+  /** Привести к нужному виду при выходе из поля. */
+  format?: (value: string) => string
 }) {
   return (
     <label className={cn('flex min-w-0 flex-col gap-1 text-xs font-medium text-[#495057]', className)}>
@@ -193,7 +197,7 @@ export function Field({
         value={value}
         onChange={(event) => onChange(phone ? formatRuPhone(event.target.value) : event.target.value)}
         onBlur={() => {
-          const fixed = phone ? value : normalizeQuotes(value)
+          const fixed = phone ? value : normalizeQuotes(format ? format(value) : value)
           if (fixed !== value) onChange(fixed)
         }}
         inputMode={phone ? 'tel' : undefined}
@@ -280,6 +284,7 @@ export function OrgDetailsSection({ customer, canEdit }: { customer: Customer; c
   const details = orgQuery.data?.details ?? emptyOrgDetails
   const current: OrgCardDraft = {
     ...details,
+    directorPosition: formatJobTitle(details.directorPosition),
     name: customer.name,
     inn: customer.inn,
     kpp: customer.kpp,
@@ -363,7 +368,12 @@ export function OrgDetailsSection({ customer, canEdit }: { customer: Customer; c
           <Group title="Руководитель">
             <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               <Field label="ФИО" value={draft.directorName} onChange={(v) => set('directorName', v)} />
-              <Field label="Должность" value={draft.directorPosition} onChange={(v) => set('directorPosition', v)} />
+              <Field
+                label="Должность"
+                value={draft.directorPosition}
+                onChange={(v) => set('directorPosition', v)}
+                format={formatJobTitle}
+              />
             </div>
           </Group>
           <Group title="Коды">

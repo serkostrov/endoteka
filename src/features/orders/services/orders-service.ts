@@ -525,6 +525,20 @@ export async function changeOrderStatus(
   }
 }
 
+/** Гарантия, уже записанная за заказом (заказ выдавали раньше). Нет — null. */
+export async function getOrderWarranty(orderId: string): Promise<{ start: string; end: string } | null> {
+  const { data, error } = await getSupabase()
+    .from('device_warranties')
+    .select('starts_on, ends_on')
+    .eq('order_id', orderId)
+    .maybeSingle()
+
+  if (error) {
+    throw toAppError(error, 'Не удалось получить срок гарантии.')
+  }
+  return data ? { start: data.starts_on, end: data.ends_on } : null
+}
+
 export async function getAvailableOrderTransitions(orderId: string): Promise<OrderTransition[]> {
   const { data, error } = await getSupabase().rpc('get_available_order_transitions', {
     target_order_id: orderId,

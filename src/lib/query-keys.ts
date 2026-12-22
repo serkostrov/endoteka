@@ -73,6 +73,7 @@ export const queryKeys = {
     list: (filters: unknown) => ['orders', 'list', filters] as const,
     detail: (id: string) => ['orders', 'detail', id] as const,
     transitions: (id: string) => ['orders', 'transitions', id] as const,
+    warranty: (id: string) => ['orders', 'warranty', id] as const,
     history: (id: string) => ['orders', 'history', id] as const,
     attachments: (id: string) => ['orders', 'attachments', id] as const,
     diagnostics: (id: string) => ['orders', 'diagnostics', id] as const,

@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
@@ -12,13 +13,22 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Form } from '@/components/ui/form'
+import { useHasPermission } from '@/features/auth'
 import { CustomerKind } from '@/lib/constants/customers'
+import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { markNestedDialogClosing } from '@/components/ui/sheet'
 
 import { CustomerFields } from './CustomerFields'
+import { InnLookupButton } from './InnLookupDialog'
 import { useCreateCustomer } from '../hooks/use-customers'
 import { emptyCustomerForm, customerFormSchema, type CustomerFormValues } from '../schemas'
+import {
+  emptyOrgDetails,
+  saveCustomerOrgDetails,
+  type CustomerOrgDetails,
+  type OrgCardDraft,
+} from '../services/customer-org-service'
 import { getCustomer } from '../services/customers-service'
 import type { Customer } from '../services/customers-service'
 
@@ -93,6 +103,8 @@ export function CreateCustomerDialog({
   )
 }
 
+const digits = (value: string) => value.replace(/\D/g, '')
+
 function CreateCustomerForm({
   defaultKind,
   hideKind,
@@ -107,17 +119,45 @@ function CreateCustomerForm({
   onDone: (customer: Customer | null) => void
 }) {
   const create = useCreateCustomer()
+  // Заполнить по ИНН может тот, кто вправе менять контакты (так же проверяет сервер).
+  const canFill = useHasPermission(Permission.CustomersUpdate)
+  // Реквизиты из ЕГРЮЛ, которых нет в этой короткой форме; относятся только к своему ИНН.
+  const [found, setFound] = useState<{ inn: string; details: CustomerOrgDetails } | null>(null)
+  // Искали по ИНН и не нашли — подставляем его в «ИНН», а не в название.
+  const searchedInn = defaultKind === CustomerKind.Organization && /^(\d{10}|\d{12})$/.test(initialName.trim())
   const form = useForm<CustomerFormValues>({
     resolver: zodResolver(customerFormSchema),
     defaultValues: {
       ...emptyCustomerForm(defaultKind),
-      name: initialName.trim(),
+      name: searchedInn ? '' : initialName.trim(),
+      inn: searchedInn ? initialName.trim() : '',
     },
   })
+
+  const values = form.watch()
+  const details = found && found.inn === digits(values.inn) ? found.details : null
+
+  function applyFound(patch: Partial<OrgCardDraft>) {
+    const { name, kpp, ogrn, ...rest } = patch
+    const inn = digits(form.getValues('inn'))
+    form.setValue('inn', inn, { shouldValidate: true })
+    if (name !== undefined) form.setValue('name', name, { shouldValidate: true })
+    if (kpp !== undefined) form.setValue('kpp', kpp, { shouldValidate: true })
+    if (ogrn !== undefined) form.setValue('ogrn', ogrn, { shouldValidate: true })
+    setFound({ inn, details: { ...(details ?? emptyOrgDetails), ...rest } })
+  }
 
   async function onSubmit(values: CustomerFormValues) {
     try {
       const id = await create.mutateAsync(values)
+      if (details && values.kind === CustomerKind.Organization) {
+        // Контакт уже создан: если реквизиты не записались, форму не держим, иначе выйдет дубль.
+        try {
+          await saveCustomerOrgDetails(id, details)
+        } catch (error) {
+          toast.error(`Контакт создан, но реквизиты не сохранились: ${getErrorMessage(error)}`)
+        }
+      }
       const customer = await getCustomer(id)
       toast.success(successMessage)
       onDone(customer)
@@ -136,7 +176,20 @@ function CreateCustomerForm({
         }}
         noValidate
       >
-        <CustomerFields form={form} hideKind={hideKind} />
+        <CustomerFields
+          form={form}
+          hideKind={hideKind}
+          innAction={
+            canFill ? (
+              <InnLookupButton draft={{ ...(details ?? emptyOrgDetails), ...values }} onApply={applyFound} />
+            ) : null
+          }
+        />
+        {details && values.kind === CustomerKind.Organization ? (
+          <p className="text-sm text-muted-foreground">
+            Остальные реквизиты из ЕГРЮЛ сохранятся в карточке организации.
+          </p>
+        ) : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onDone(null)}>
             Отмена

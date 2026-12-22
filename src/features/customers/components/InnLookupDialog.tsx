@@ -14,6 +14,7 @@ import {
 import { getErrorMessage } from '@/lib/errors'
 import { invokeEdgeFunction } from '@/lib/supabase/invoke-function'
 import { cn } from '@/lib/utils'
+import { formatJobTitle } from '@/lib/utils/job-title'
 
 import type { OrgCardDraft } from '../services/customer-org-service'
 import { normalizeQuotes } from '@/lib/utils/quotes'
@@ -44,7 +45,7 @@ const ROWS: { key: keyof OrgCardDraft; label: string; pick: (p?: FoundParty, b?:
   { key: 'okpo', label: 'ОКПО', pick: (p) => p?.okpo ?? '' },
   { key: 'oktmo', label: 'ОКТМО', pick: (p) => p?.oktmo ?? '' },
   { key: 'directorName', label: 'Руководитель', pick: (p) => p?.directorName ?? '' },
-  { key: 'directorPosition', label: 'Должность руководителя', pick: (p) => p?.directorPosition ?? '' },
+  { key: 'directorPosition', label: 'Должность руководителя', pick: (p) => formatJobTitle(p?.directorPosition ?? '') },
   { key: 'legalAddress', label: 'Юридический адрес', pick: (p) => p?.legalAddress ?? '' },
   { key: 'bankName', label: 'Банк (по БИК)', pick: (_p, b) => b?.name ?? '' },
   { key: 'bankCorrAccount', label: 'Корр. счёт (по БИК)', pick: (_p, b) => b?.corrAccount ?? '' },
