@@ -20,6 +20,8 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { getErrorMessage } from '@/lib/errors'
 
+import { LineCostField } from './LineCostField'
+import { useCanSeeLineCosts } from '../hooks/use-line-costs'
 import { useAddOrderCustomServiceLine, useCreateServiceTemplate } from '../hooks/use-services'
 import {
   emptyServiceTemplateFormValues,
@@ -31,7 +33,7 @@ import type { ServiceTemplate } from '../services/services-service'
 type CreateServiceTemplateDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onCreated?: (item: ServiceTemplate) => void
+  onCreated?: (item: ServiceTemplate, unitCost: number) => void
   /** Если задан — можно создать строку только в этот заказ, без справочника. */
   orderId?: string
   onCreatedForOrder?: () => void
@@ -40,6 +42,7 @@ type CreateServiceTemplateDialogProps = {
     name: string
     description: string
     unitPrice: number
+    unitCost: number
     quantity: number
   }) => void
   initialQuery?: string
@@ -66,6 +69,7 @@ export function CreateServiceTemplateDialog({
     defaultValues: emptyServiceTemplateFormValues,
   })
   const canSaveCatalog = Boolean(onCreated) || !orderId
+  const showCost = useCanSeeLineCosts() && Boolean(onDraftForOrder)
 
   useEffect(() => {
     if (!open) {
@@ -94,7 +98,7 @@ export function CreateServiceTemplateDialog({
       isActive: true,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-    })
+    }, values.unitCost)
     closeOnly()
   }
 
@@ -107,6 +111,7 @@ export function CreateServiceTemplateDialog({
         name: values.name,
         description: values.description,
         unitPrice: values.unitPrice,
+        unitCost: values.unitCost,
         quantity: 1,
       })
       closeOnly()
@@ -167,6 +172,7 @@ export function CreateServiceTemplateDialog({
             noValidate
           >
             <ServiceTemplateFields form={form} />
+            {showCost ? <LineCostField control={form.control} name="unitCost" /> : null}
             <SheetFooter className="px-0">
               <SheetClose asChild>
                 <Button type="button" variant="outline">

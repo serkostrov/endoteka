@@ -1,4 +1,5 @@
 import { DOCUMENT_HTML_BODY_STYLE, documentMarginsPadding } from './document-content-style'
+import { pickFitZoom } from './fit-to-page'
 import type { PageMarginsMm } from './template-schema'
 
 type PaginateOptions = {
@@ -6,17 +7,20 @@ type PaginateOptions = {
   margins: PageMarginsMm
 }
 
+export type PaginatedDocument = { pages: string[]; zoom: number }
+
 /**
  * Делит HTML на страницы по высоте листа.
  * Короткие заголовки не отрываются от следующего блока (keep-with-next).
+ * Документ чуть больше листа — один лист с масштабом меньше 1, как при печати.
  */
-export function paginateDocumentHtml(html: string, options: PaginateOptions): string[] {
+export function paginateDocumentHtml(html: string, options: PaginateOptions): PaginatedDocument {
   if (typeof document === 'undefined') {
-    return [html]
+    return { pages: [html], zoom: 1 }
   }
 
   if (options.pageSize === 'label') {
-    return [html]
+    return { pages: [html], zoom: 1 }
   }
 
   const { margins } = options
@@ -49,9 +53,14 @@ export function paginateDocumentHtml(html: string, options: PaginateOptions): st
     // Небольшой запас: измерение и печать чуть отличаются (Safari)
     const usableH = Math.max(48, (pageH - padTop - padBottom) * 0.96)
 
+    const zoom = fitZoom(host, html, margins, usableH)
+    if (zoom < 1) {
+      return { pages: [html], zoom }
+    }
+
     const children = [...page.children] as HTMLElement[]
     if (children.length === 0) {
-      return [html]
+      return { pages: [html], zoom: 1 }
     }
 
     const pages: HTMLElement[][] = [[]]
@@ -86,10 +95,26 @@ export function paginateDocumentHtml(html: string, options: PaginateOptions): st
       .filter((group) => group.length > 0)
       .map((group) => group.map((el) => el.outerHTML).join(''))
 
-    return result.length > 0 ? result : [html]
+    return { pages: result.length > 0 ? result : [html], zoom: 1 }
   } finally {
     host.remove()
   }
+}
+
+function fitZoom(host: HTMLElement, html: string, margins: PageMarginsMm, limit: number) {
+  const sheet = document.createElement('div')
+  sheet.style.cssText = `display:flow-root;width:${210 - margins.left - margins.right}mm;`
+  const body = document.createElement('div')
+  body.className = 'document-html-body'
+  body.innerHTML = html
+  sheet.append(body)
+  host.append(sheet)
+  const zoom = pickFitZoom((value) => {
+    body.style.zoom = String(value)
+    return sheet.getBoundingClientRect().height <= limit
+  })
+  sheet.remove()
+  return zoom
 }
 
 /** Короткий заголовок — держим со следующим блоком. */

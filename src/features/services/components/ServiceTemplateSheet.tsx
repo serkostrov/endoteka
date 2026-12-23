@@ -16,7 +16,6 @@ export function ServiceTemplateSheet({
   onOpenChange,
   orderLine = null,
   onSavedForOrder,
-  onSavedToCatalog,
 }: {
   templateId: string | null
   open: boolean
@@ -24,7 +23,6 @@ export function ServiceTemplateSheet({
   /** Контекст строки заказа — две кнопки сохранения. */
   orderLine?: ServiceOrderLineContext | null
   onSavedForOrder?: (values: ServiceTemplateFormValues) => void
-  onSavedToCatalog?: (values: ServiceTemplateFormValues) => void
 }) {
   const templateQuery = useServiceTemplate(open ? templateId : null)
 
@@ -36,7 +34,6 @@ export function ServiceTemplateSheet({
         onOpenChange={onOpenChange}
         orderLine={orderLine}
         onSavedForOrder={onSavedForOrder}
-        onSavedToCatalog={onSavedToCatalog}
       />
     )
   }

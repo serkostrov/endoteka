@@ -39,7 +39,9 @@ import { getErrorMessage } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
 import { getSupabase } from '@/lib/supabase/client'
 
+import { invalidateLineCosts, useOrderLineCosts } from '../hooks/use-line-costs'
 import { useOrderServiceLines } from '../hooks/use-services'
+import { setOrderLineCosts, type OrderLineCosts } from '../services/line-costs-service'
 import {
   addOrderCustomServiceLine,
   addOrderServiceLine,
@@ -61,6 +63,8 @@ export type WorkDraftLine = {
   description: string
   quantity: number
   unitPrice: number
+  /** Закупочная стоимость за единицу; у складских деталей не заполняется — она из прихода. */
+  unitCost: number
   unitName: string
   actorName: string
   createdAt: string
@@ -71,6 +75,7 @@ export type WorkDraftLine = {
     description: string
     quantity: number
     unitPrice: number
+    unitCost: number
   } | null
 }
 
@@ -85,17 +90,20 @@ type OrderWorkCompositionDraftContextValue = {
   saving: boolean
   total: number
   addCatalogPart: (item: InventoryItem, actorName: string) => void
-  addCatalogService: (template: ServiceTemplate, actorName: string) => void
+  addCatalogService: (template: ServiceTemplate, actorName: string, unitCost?: number) => void
   /** Возвращают ключ новой строки. */
-  addCustomPart: (input: { name: string; unitPrice: number; quantity?: number }, actorName: string) => string
+  addCustomPart: (
+    input: { name: string; unitPrice: number; unitCost?: number; quantity?: number },
+    actorName: string,
+  ) => string
   addCustomService: (
-    input: { name: string; description: string; unitPrice: number; quantity?: number },
+    input: { name: string; description: string; unitPrice: number; unitCost?: number; quantity?: number },
     actorName: string,
   ) => string
   updateLine: (
     key: string,
     patch: Partial<
-      Pick<WorkDraftLine, 'name' | 'description' | 'quantity' | 'unitPrice' | 'subtitle' | 'templateId'>
+      Pick<WorkDraftLine, 'name' | 'description' | 'quantity' | 'unitPrice' | 'unitCost' | 'subtitle' | 'templateId'>
     >,
   ) => void
   removeLine: (key: string) => void
@@ -113,6 +121,7 @@ export const OrderWorkCompositionDraftContext = createContext<OrderWorkCompositi
 function mapServerLines(
   parts: OrderInventoryUsage[],
   services: OrderServiceLine[],
+  costs: OrderLineCosts,
 ): WorkDraftLine[] {
   const partLines: WorkDraftLine[] = parts.map((part) => ({
     key: `part:${part.id}`,
@@ -125,6 +134,7 @@ function mapServerLines(
     description: '',
     quantity: part.quantity,
     unitPrice: part.unitPrice,
+    unitCost: costs[part.id] ?? 0,
     unitName: part.unitName || 'шт',
     actorName: part.actorName.trim() || 'Без исполнителя',
     createdAt: part.createdAt,
@@ -135,6 +145,7 @@ function mapServerLines(
       description: '',
       quantity: part.quantity,
       unitPrice: part.unitPrice,
+      unitCost: costs[part.id] ?? 0,
     },
   }))
 
@@ -149,6 +160,7 @@ function mapServerLines(
     description: service.description,
     quantity: service.quantity,
     unitPrice: service.unitPrice,
+    unitCost: costs[service.id] ?? 0,
     unitName: 'шт',
     actorName: service.actorName.trim() || 'Без исполнителя',
     createdAt: service.createdAt,
@@ -159,6 +171,7 @@ function mapServerLines(
       description: service.description,
       quantity: service.quantity,
       unitPrice: service.unitPrice,
+      unitCost: costs[service.id] ?? 0,
     },
   }))
 
@@ -179,6 +192,7 @@ export function OrderWorkCompositionProvider({
   const queryClient = useQueryClient()
   const partsQuery = useOrderInventoryUsage(orderId)
   const servicesQuery = useOrderServiceLines(orderId)
+  const { canSee: canSeeCosts, costs } = useOrderLineCosts(orderId)
   const [lineDraft, setLineDraft] = useState<WorkDraftLine[] | null>(null)
   const [fieldDraft, setFieldDraft] = useState<Record<string, DynamicFieldValueData> | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -192,8 +206,8 @@ export function OrderWorkCompositionProvider({
   const serverServices = servicesQuery.data ?? []
 
   const serverLines = useMemo(
-    () => mapServerLines(serverParts, serverServices),
-    [serverParts, serverServices],
+    () => mapServerLines(serverParts, serverServices, costs),
+    [serverParts, serverServices, costs],
   )
 
   const lines = lineDraft ?? serverLines
@@ -227,9 +241,9 @@ export function OrderWorkCompositionProvider({
 
   const mutateLines = useCallback(
     (updater: (current: WorkDraftLine[]) => WorkDraftLine[]) => {
-      setLineDraft((current) => updater(current ?? mapServerLines(serverParts, serverServices)))
+      setLineDraft((current) => updater(current ?? mapServerLines(serverParts, serverServices, costs)))
     },
-    [serverParts, serverServices],
+    [serverParts, serverServices, costs],
   )
 
   const addCatalogPart = useCallback(
@@ -271,6 +285,7 @@ export function OrderWorkCompositionProvider({
             description: '',
             quantity: 1,
             unitPrice: item.repairPrice,
+            unitCost: 0,
             unitName: item.unitName || 'шт',
             actorName: actorName.trim() || 'Без исполнителя',
             createdAt: now,
@@ -286,7 +301,7 @@ export function OrderWorkCompositionProvider({
   )
 
   const addCatalogService = useCallback(
-    (template: ServiceTemplate, actorName: string) => {
+    (template: ServiceTemplate, actorName: string, unitCost = 0) => {
       mutateLines((current) => {
         const existing = current.find(
           (line) =>
@@ -297,7 +312,9 @@ export function OrderWorkCompositionProvider({
         )
         if (existing) {
           return current.map((line) =>
-            line.key === existing.key ? { ...line, quantity: line.quantity + 1 } : line,
+            line.key === existing.key
+              ? { ...line, quantity: line.quantity + 1, unitCost: unitCost || line.unitCost }
+              : line,
           )
         }
         const now = new Date().toISOString()
@@ -314,6 +331,7 @@ export function OrderWorkCompositionProvider({
             description: template.description,
             quantity: 1,
             unitPrice: template.unitPrice,
+            unitCost,
             unitName: 'шт',
             actorName: actorName.trim() || 'Без исполнителя',
             createdAt: now,
@@ -329,7 +347,7 @@ export function OrderWorkCompositionProvider({
   )
 
   const addCustomPart = useCallback(
-    (input: { name: string; unitPrice: number; quantity?: number }, actorName: string) => {
+    (input: { name: string; unitPrice: number; unitCost?: number; quantity?: number }, actorName: string) => {
       const quantity = input.quantity ?? 1
       const key = newClientKey('part')
       const now = new Date().toISOString()
@@ -346,6 +364,7 @@ export function OrderWorkCompositionProvider({
           description: '',
           quantity,
           unitPrice: input.unitPrice,
+          unitCost: input.unitCost ?? 0,
           unitName: 'шт',
           actorName: actorName.trim() || 'Без исполнителя',
           createdAt: now,
@@ -362,7 +381,7 @@ export function OrderWorkCompositionProvider({
 
   const addCustomService = useCallback(
     (
-      input: { name: string; description: string; unitPrice: number; quantity?: number },
+      input: { name: string; description: string; unitPrice: number; unitCost?: number; quantity?: number },
       actorName: string,
     ) => {
       const quantity = input.quantity ?? 1
@@ -381,6 +400,7 @@ export function OrderWorkCompositionProvider({
           description: input.description.trim(),
           quantity,
           unitPrice: input.unitPrice,
+          unitCost: input.unitCost ?? 0,
           unitName: 'шт',
           actorName: actorName.trim() || 'Без исполнителя',
           createdAt: now,
@@ -399,11 +419,11 @@ export function OrderWorkCompositionProvider({
     (
       key: string,
       patch: Partial<
-        Pick<WorkDraftLine, 'name' | 'description' | 'quantity' | 'unitPrice' | 'subtitle' | 'templateId'>
+        Pick<WorkDraftLine, 'name' | 'description' | 'quantity' | 'unitPrice' | 'unitCost' | 'subtitle' | 'templateId'>
       >,
     ) => {
       setLineDraft((current) => {
-        const base = current ?? mapServerLines(serverParts, serverServices)
+        const base = current ?? mapServerLines(serverParts, serverServices, costs)
         let changed = false
         const next = base.map((line) => {
           if (line.key !== key) {
@@ -418,6 +438,7 @@ export function OrderWorkCompositionProvider({
             candidate.description === line.description &&
             candidate.quantity === line.quantity &&
             candidate.unitPrice === line.unitPrice &&
+            candidate.unitCost === line.unitCost &&
             candidate.templateId === line.templateId &&
             candidate.subtitle === line.subtitle
           if (same) {
@@ -430,7 +451,7 @@ export function OrderWorkCompositionProvider({
         return changed ? next : current
       })
     },
-    [serverParts, serverServices],
+    [serverParts, serverServices, costs],
   )
 
   const removeLine = useCallback(
@@ -541,6 +562,7 @@ export function OrderWorkCompositionProvider({
     setSaving(true)
     try {
       const draftLines = lineDraft ?? []
+      const costChanges: { lineId: string; unitCost: number }[] = []
       for (const line of draftLines) {
         if (line.deleted && line.serverId) {
           if (line.kind === 'part') {
@@ -555,25 +577,29 @@ export function OrderWorkCompositionProvider({
         }
 
         if (!line.serverId) {
+          let newLineId: string | null = null
           if (line.kind === 'part') {
             if (line.itemId) {
               await consumeInventoryForOrder(orderId, line.itemId, line.quantity, line.unitPrice)
             } else {
-              await addOrderCustomPartLine(orderId, {
+              newLineId = await addOrderCustomPartLine(orderId, {
                 name: line.name,
                 quantity: line.quantity,
                 unitPrice: line.unitPrice,
               })
             }
           } else if (line.templateId) {
-            await addOrderServiceLine(orderId, line.templateId, line.quantity, line.unitPrice)
+            newLineId = await addOrderServiceLine(orderId, line.templateId, line.quantity, line.unitPrice)
           } else {
-            await addOrderCustomServiceLine(orderId, {
+            newLineId = await addOrderCustomServiceLine(orderId, {
               name: line.name,
               description: line.description,
               quantity: line.quantity,
               unitPrice: line.unitPrice,
             })
+          }
+          if (newLineId && line.unitCost > 0) {
+            costChanges.push({ lineId: newLineId, unitCost: line.unitCost })
           }
           continue
         }
@@ -581,6 +607,9 @@ export function OrderWorkCompositionProvider({
         const baseline = line.baseline
         if (!baseline) {
           continue
+        }
+        if (!line.itemId && baseline.unitCost !== line.unitCost) {
+          costChanges.push({ lineId: line.serverId, unitCost: line.unitCost })
         }
         const changed =
           baseline.quantity !== line.quantity ||
@@ -613,6 +642,10 @@ export function OrderWorkCompositionProvider({
         }
       }
 
+      if (canSeeCosts) {
+        await setOrderLineCosts(orderId, costChanges)
+      }
+
       if (fieldsDirty && fields.length > 0 && fieldDraft) {
         const valuesMerged = { ...serverFieldValues, ...fieldDraft }
         const filled = filledFieldValues(fields, valuesMerged)
@@ -643,6 +676,7 @@ export function OrderWorkCompositionProvider({
         queryClient.invalidateQueries({ queryKey: queryKeys.services.orderLines(orderId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.orders.history(orderId) }),
+        invalidateLineCosts(queryClient, orderId),
         queryClient.invalidateQueries({
           queryKey: queryKeys.fields.values(FieldEntity.OrderWork, orderId),
         }),
@@ -655,6 +689,7 @@ export function OrderWorkCompositionProvider({
       setSaving(false)
     }
   }, [
+    canSeeCosts,
     dirty,
     fieldDraft,
     fieldsDirty,

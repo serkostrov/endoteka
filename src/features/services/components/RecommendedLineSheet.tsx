@@ -19,16 +19,26 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import type { RecommendedDraftLine } from '@/features/orders/lib/recommended-draft'
 
+import { LineCostField } from './LineCostField'
+import { useCanSeeLineCosts } from '../hooks/use-line-costs'
+
 const schema = z.object({
   name: z.string().trim().min(1, 'Укажите наименование'),
   description: z.string(),
   unitPrice: z.number().min(0, 'Цена не может быть отрицательной'),
+  unitCost: z.number().min(0, 'Стоимость не может быть отрицательной'),
   quantity: z.number().int('Количество должно быть целым числом').positive('Количество должно быть больше нуля'),
 })
 
 type Values = z.infer<typeof schema>
 
-export type RecommendedLinePatch = { name: string; description?: string; quantity: number; unitPrice: number }
+export type RecommendedLinePatch = {
+  name: string
+  description?: string
+  quantity: number
+  unitPrice: number
+  unitCost: number
+}
 
 /**
  * Панель справа для позиции «только для заказа» в рекомендованном ремонте — та же, что в минимальном.
@@ -51,9 +61,10 @@ export function RecommendedLineSheet({
   seePrices: boolean
   onApply: (patch: RecommendedLinePatch) => void
 }) {
+  const canSeeCosts = useCanSeeLineCosts()
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', description: '', unitPrice: 0, quantity: 1 },
+    defaultValues: { name: '', description: '', unitPrice: 0, unitCost: 0, quantity: 1 },
   })
 
   useEffect(() => {
@@ -64,6 +75,7 @@ export function RecommendedLineSheet({
       name: line.name,
       description: line.description ?? '',
       unitPrice: line.unitPrice,
+      unitCost: line.unitCost,
       quantity: line.quantity,
     })
   }, [form, open, line])
@@ -98,6 +110,7 @@ export function RecommendedLineSheet({
                 ...(isService ? { description: values.description.trim() } : {}),
                 quantity: values.quantity,
                 unitPrice: values.unitPrice,
+                unitCost: values.unitCost,
               })
               onOpenChange(false)
             })}
@@ -189,6 +202,7 @@ export function RecommendedLineSheet({
                   </FormItem>
                 )}
               />
+              {canSeeCosts ? <LineCostField control={form.control} name="unitCost" disabled={!canEdit} /> : null}
             </div>
             <SheetFooter className="px-0">
               <SheetClose asChild>

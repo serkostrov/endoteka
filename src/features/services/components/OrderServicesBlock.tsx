@@ -18,6 +18,7 @@ import { getErrorMessage } from '@/lib/errors'
 import { CreateServiceTemplateDialog } from './CreateServiceTemplateDialog'
 import { ServiceSearchField } from './ServiceSearchField'
 import { ServiceTemplateSheet } from './ServiceTemplateSheet'
+import { useOrderLineCosts } from '../hooks/use-line-costs'
 import {
   useAddOrderServiceLine,
   useOrderServiceLines,
@@ -36,6 +37,7 @@ export function OrderServicesBlock({
 }) {
   const canUpdate = useHasPermission(Permission.OrdersEditWork)
   const linesQuery = useOrderServiceLines(orderId, showLines)
+  const { costs } = useOrderLineCosts(orderId)
   const add = useAddOrderServiceLine(orderId)
   const [createOpen, setCreateOpen] = useState(false)
   const [createQuery, setCreateQuery] = useState('')
@@ -100,6 +102,7 @@ export function OrderServicesBlock({
                   name: openedCatalogService.name,
                   description: openedCatalogService.description,
                   unitPrice: openedCatalogService.unitPrice,
+                  unitCost: costs[openedCatalogService.id] ?? 0,
                 }
               : null
           }

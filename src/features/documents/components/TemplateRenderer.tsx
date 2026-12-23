@@ -12,7 +12,7 @@ import {
   sanitizeDocumentHtml,
   templateHtml,
 } from '../html-template'
-import { paginateDocumentHtml } from '../paginate-document-html'
+import { paginateDocumentHtml, type PaginatedDocument } from '../paginate-document-html'
 import { templatePageMargins, type DocumentContext, type TemplateBlock } from '../template-schema'
 
 type TemplateRendererProps = {
@@ -34,7 +34,7 @@ export function TemplateRenderer({
   const html = templateHtml(blocks)
   const margins = useMemo(() => templatePageMargins(blocks, pageSize), [blocks, pageSize])
   const markup = useFilledMarkup(html, context)
-  const pages = usePaginatedPages(markup, pageSize, margins, variant)
+  const { pages, zoom } = usePaginatedPages(markup, pageSize, margins, variant)
   const padding = documentMarginsPadding(margins)
 
   if (variant === 'card') {
@@ -77,7 +77,11 @@ export function TemplateRenderer({
           className="document-sheet document-sheet-a4 document-html bg-white text-black"
           style={{ padding }}
         >
-          <div className="document-html-body" dangerouslySetInnerHTML={{ __html: pageHtml }} />
+          <div
+            className="document-html-body"
+            style={zoom < 1 ? { zoom } : undefined}
+            dangerouslySetInnerHTML={{ __html: pageHtml }}
+          />
         </section>
       ))}
     </div>
@@ -106,19 +110,19 @@ function usePaginatedPages(
   margins: ReturnType<typeof templatePageMargins>,
   variant: 'page' | 'canvas' | 'card',
 ) {
-  const [pages, setPages] = useState<string[]>([markup])
+  const [result, setResult] = useState<PaginatedDocument>({ pages: [markup], zoom: 1 })
 
   useEffect(() => {
     if (variant === 'canvas' || variant === 'card' || pageSize === 'label' || !markup) {
-      setPages([markup])
+      setResult({ pages: [markup], zoom: 1 })
       return
     }
 
     const frame = requestAnimationFrame(() => {
-      setPages(paginateDocumentHtml(markup, { pageSize, margins }))
+      setResult(paginateDocumentHtml(markup, { pageSize, margins }))
     })
     return () => cancelAnimationFrame(frame)
   }, [markup, pageSize, margins, variant])
 
-  return pages
+  return result
 }

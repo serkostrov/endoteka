@@ -23,6 +23,8 @@ import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 
 import { ServiceTemplateFields } from './CreateServiceTemplateDialog'
+import { LineCostField } from './LineCostField'
+import { useCanSeeLineCosts, useSetOrderLineCost } from '../hooks/use-line-costs'
 import {
   useDeleteServiceTemplate,
   useUpdateOrderServiceLineForOrder,
@@ -34,7 +36,7 @@ import type { OrderServiceLine, ServiceTemplate } from '../services/services-ser
 export type ServiceOrderLineContext = Pick<
   OrderServiceLine,
   'id' | 'orderId' | 'name' | 'description' | 'unitPrice'
->
+> & { unitCost: number }
 
 type EditServiceTemplateDialogProps = {
   item: ServiceTemplate | null
@@ -44,8 +46,6 @@ type EditServiceTemplateDialogProps = {
   orderLine?: ServiceOrderLineContext | null
   /** После локального сохранения (в т.ч. для ещё не сохранённой строки черновика). */
   onSavedForOrder?: (values: ServiceTemplateFormValues) => void
-  /** После сохранения шаблона — синхронизировать черновик состава. */
-  onSavedToCatalog?: (values: ServiceTemplateFormValues) => void
 }
 
 export function EditServiceTemplateDialog({
@@ -54,7 +54,6 @@ export function EditServiceTemplateDialog({
   onOpenChange,
   orderLine = null,
   onSavedForOrder,
-  onSavedToCatalog,
 }: EditServiceTemplateDialogProps) {
   if (!item) {
     return null
@@ -68,7 +67,6 @@ export function EditServiceTemplateDialog({
       onOpenChange={onOpenChange}
       orderLine={orderLine}
       onSavedForOrder={onSavedForOrder}
-      onSavedToCatalog={onSavedToCatalog}
     />
   )
 }
@@ -79,19 +77,19 @@ function EditServiceTemplateForm({
   onOpenChange,
   orderLine,
   onSavedForOrder,
-  onSavedToCatalog,
 }: {
   item: ServiceTemplate
   open: boolean
   onOpenChange: (open: boolean) => void
   orderLine: ServiceOrderLineContext | null
   onSavedForOrder?: (values: ServiceTemplateFormValues) => void
-  onSavedToCatalog?: (values: ServiceTemplateFormValues) => void
 }) {
   const canEditCatalog = useHasPermission(Permission.SettingsUpdate)
   const canEditOrder = useHasPermission(Permission.OrdersEditPrices)
   const updateCatalog = useUpdateServiceTemplate(item.id)
   const updateOrderLine = useUpdateOrderServiceLineForOrder(orderLine?.orderId ?? '')
+  const setLineCost = useSetOrderLineCost(orderLine?.orderId ?? '')
+  const canSeeCosts = useCanSeeLineCosts()
   const remove = useDeleteServiceTemplate()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const fromOrder = Boolean(orderLine)
@@ -101,16 +99,24 @@ function EditServiceTemplateForm({
       name: orderLine?.name ?? item.name,
       description: orderLine?.description ?? item.description,
       unitPrice: orderLine?.unitPrice ?? item.unitPrice,
+      unitCost: orderLine?.unitCost ?? 0,
     },
   })
 
-  const dirty = form.formState.isDirty
-  const saving = updateCatalog.isPending || updateOrderLine.isPending
+  const { isDirty: dirty, dirtyFields } = form.formState
+  const costDirty = Boolean(dirtyFields.unitCost)
+  // Закупочная стоимость живёт только в заказе, в справочник её не сохраняем.
+  const templateDirty = Boolean(dirtyFields.name || dirtyFields.description || dirtyFields.unitPrice)
+  const saving = updateCatalog.isPending || updateOrderLine.isPending || setLineCost.isPending
 
   async function persistCatalog(values: ServiceTemplateFormValues) {
-    await updateCatalog.mutateAsync({ ...values, isActive: item.isActive })
-    onSavedToCatalog?.(values)
-    toast.success('Сохранено в справочнике')
+    await updateCatalog.mutateAsync({
+      name: values.name,
+      description: values.description,
+      unitPrice: values.unitPrice,
+      isActive: item.isActive,
+    })
+    toast.success(fromOrder ? 'Сохранено в справочнике. Этот заказ не изменился' : 'Сохранено в справочнике')
     form.reset(values)
     if (fromOrder) {
       onOpenChange(false)
@@ -122,12 +128,17 @@ function EditServiceTemplateForm({
       return
     }
     if (orderLine.id) {
-      await updateOrderLine.mutateAsync({
-        lineId: orderLine.id,
-        name: values.name,
-        description: values.description,
-        unitPrice: values.unitPrice,
-      })
+      if (templateDirty) {
+        await updateOrderLine.mutateAsync({
+          lineId: orderLine.id,
+          name: values.name,
+          description: values.description,
+          unitPrice: values.unitPrice,
+        })
+      }
+      if (costDirty) {
+        await setLineCost.mutateAsync({ lineId: orderLine.id, unitCost: values.unitCost })
+      }
     }
     onSavedForOrder?.(values)
     toast.success(orderLine.id ? 'Сохранено только для этого заказа' : 'Изменения только в этом заказе')
@@ -158,6 +169,7 @@ function EditServiceTemplateForm({
       name: orderLine?.name ?? item.name,
       description: orderLine?.description ?? item.description,
       unitPrice: orderLine?.unitPrice ?? item.unitPrice,
+      unitCost: orderLine?.unitCost ?? 0,
     })
   }
 
@@ -185,8 +197,8 @@ function EditServiceTemplateForm({
           <SheetTitle>Услуга</SheetTitle>
           <SheetDescription>
             {fromOrder
-              ? 'Только для заказа — эта строка. В справочнике — шаблон и все заказы с этой услугой.'
-              : 'Изменения обновляют шаблон и все строки заказов, где эта услуга из справочника.'}
+              ? 'Только для заказа — изменится эта строка. В справочнике — изменения попадут в новые заказы, этот и другие уже созданные не изменятся.'
+              : 'Изменения попадут в новые заказы. Уже созданные заказы не изменятся.'}
           </SheetDescription>
         </SheetHeader>
         <Form {...form}>
@@ -199,6 +211,9 @@ function EditServiceTemplateForm({
             noValidate
           >
             <ServiceTemplateFields form={form} />
+            {fromOrder && canSeeCosts ? (
+              <LineCostField control={form.control} name="unitCost" disabled={!canEditOrder} />
+            ) : null}
             <SheetFooter className="px-0">
               <SheetClose asChild>
                 <Button type="button" variant="outline">
@@ -211,7 +226,7 @@ function EditServiceTemplateForm({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={saving || !dirty}
+                      disabled={saving || !templateDirty || costDirty}
                       onClick={() => {
                         void form.handleSubmit((values) =>
                           persistCatalog(values).catch((error) => toast.error(getErrorMessage(error))),
@@ -222,7 +237,7 @@ function EditServiceTemplateForm({
                     </Button>
                   ) : null}
                   <Button type="submit" disabled={!canEditOrder || saving || !dirty}>
-                    {updateOrderLine.isPending ? 'Сохранение…' : 'Сохранить только для заказа'}
+                    {updateOrderLine.isPending || setLineCost.isPending ? 'Сохранение…' : 'Сохранить только для заказа'}
                   </Button>
                 </>
               ) : (

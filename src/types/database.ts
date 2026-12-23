@@ -2066,6 +2066,8 @@ export type Database = {
       }
       get_order_recommended: { Args: { p_order_id: string }; Returns: Json }
       save_order_recommended: { Args: { p_order_id: string; p_data: Json }; Returns: undefined }
+      get_order_line_costs: { Args: { p_order_id: string }; Returns: Json }
+      set_order_line_costs: { Args: { p_order_id: string; p_costs: Json }; Returns: undefined }
       list_repair_queue: {
         Args: Record<PropertyKey, never>
         Returns: {

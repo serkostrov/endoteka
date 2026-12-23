@@ -12,6 +12,8 @@ export type RecommendedLine = {
   description: string
   quantity: number
   unitPrice: number
+  /** Закупочная стоимость за единицу, только у позиций «только для заказа». */
+  unitCost: number
   unitName: string
   /** Запчасть уже списана со склада кладовщиком. */
   writtenOff: boolean
@@ -32,6 +34,7 @@ export type RecommendedLineInput = {
   description?: string
   quantity: number
   unitPrice: number
+  unitCost?: number
 }
 
 /** Заказ, для которого нужно выбрать согласованный ремонт при смене статуса. */
@@ -71,6 +74,7 @@ export async function getOrderRecommended(orderId: string): Promise<OrderRecomme
       description: text(row.description),
       quantity: Number(row.quantity ?? 0),
       unitPrice: Number(row.unit_price ?? 0),
+      unitCost: 0, // приходит отдельно, не всем
       unitName: text(row.unit_name) || 'шт',
       writtenOff: row.written_off === true,
       stockQuantity: numberOrNull(row.stock_quantity),
@@ -82,7 +86,7 @@ export async function getOrderRecommended(orderId: string): Promise<OrderRecomme
 export type RecommendedChanges = {
   added: RecommendedLineInput[]
   /** name и description меняются только у позиций «только для заказа». */
-  updated: { id: string; quantity?: number; unitPrice?: number; name?: string; description?: string }[]
+  updated: { id: string; quantity?: number; unitPrice?: number; unitCost?: number; name?: string; description?: string }[]
   removed: string[]
   /** null — галочку не трогали. */
   approved: boolean | null
@@ -98,6 +102,7 @@ export async function saveRecommended(orderId: string, changes: RecommendedChang
       description: line.description ?? '',
       quantity: line.quantity,
       unit_price: line.unitPrice,
+      ...(line.unitCost ? { unit_cost: line.unitCost } : {}),
     })),
     updated: changes.updated.map((line) => ({
       id: line.id,
@@ -106,6 +111,7 @@ export async function saveRecommended(orderId: string, changes: RecommendedChang
       // Ключ передаём, только если название меняли: база отличает «не трогали» от пустого.
       ...(line.name !== undefined ? { name: line.name } : {}),
       ...(line.description !== undefined ? { description: line.description } : {}),
+      ...(line.unitCost !== undefined ? { unit_cost: line.unitCost } : {}),
     })),
     removed: changes.removed,
     approved: changes.approved,

@@ -129,7 +129,7 @@ function InventoryItemSheetContent({
         <SheetHeader className="sr-only">
           <SheetTitle>Позиция склада</SheetTitle>
           <SheetDescription>
-            Изменения карточки обновляют цены и название во всех заказах, где эта позиция из справочника.
+            Изменения карточки попадут в новые заказы. Уже созданные заказы не изменятся.
           </SheetDescription>
         </SheetHeader>
         {cardQuery.isLoading ? (

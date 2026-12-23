@@ -55,10 +55,12 @@ import { Permission } from '@/lib/constants/permissions'
 import { getErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
+import { LineCostField } from './LineCostField'
 import { OrderOnlyMark } from './OrderOnlyMark'
 import { OrderProfitLine, OrderProfitRow } from './OrderProfitPanel'
 import { OrderRecommendedSection, WorkColumns } from './OrderRecommendedSection'
 import { ServiceTemplateSheet } from './ServiceTemplateSheet'
+import { useCanSeeLineCosts, useOrderLineCosts } from '../hooks/use-line-costs'
 import { useOrderServiceLines } from '../hooks/use-services'
 import {
   useOrderWorkCompositionDraft,
@@ -77,6 +79,7 @@ const spinless =
 const customPartSchema = z.object({
   name: z.string().trim().min(1, 'Укажите наименование'),
   unitPrice: z.number().min(0, 'Цена не может быть отрицательной'),
+  unitCost: z.number().min(0, 'Стоимость не может быть отрицательной'),
   quantity: z.number().int('Количество должно быть целым числом').positive('Количество должно быть больше нуля'),
 })
 
@@ -84,6 +87,7 @@ const customServiceSchema = z.object({
   name: z.string().trim().min(1, 'Укажите наименование'),
   description: z.string().trim(),
   unitPrice: z.number().min(0, 'Цена не может быть отрицательной'),
+  unitCost: z.number().min(0, 'Стоимость не может быть отрицательной'),
   quantity: z.number().int('Количество должно быть целым числом').positive('Количество должно быть больше нуля'),
 })
 
@@ -105,6 +109,7 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
   const fullTotal = workDraft.total + recommended.added
   const partsQuery = useOrderInventoryUsage(orderId)
   const servicesQuery = useOrderServiceLines(orderId)
+  const costsQuery = useOrderLineCosts(orderId)
   const fieldsQuery = useDynamicFields(FieldEntity.OrderWork)
   const [openedItemId, setOpenedItemId] = useState<string | null>(null)
   const [openedCatalogService, setOpenedCatalogService] = useState<WorkDraftLine | null>(null)
@@ -115,8 +120,8 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
     () => (fieldsQuery.data ?? []).filter((field) => field.isActive),
     [fieldsQuery.data],
   )
-  const isLoading = partsQuery.isLoading || servicesQuery.isLoading || fieldsQuery.isLoading
-  const error = partsQuery.error ?? servicesQuery.error ?? fieldsQuery.error
+  const isLoading = partsQuery.isLoading || servicesQuery.isLoading || fieldsQuery.isLoading || costsQuery.isLoading
+  const error = partsQuery.error ?? servicesQuery.error ?? fieldsQuery.error ?? costsQuery.error
 
   const groups = useMemo(() => groupDraftLines(workDraft.visibleLines), [workDraft.visibleLines])
   const hasLines = groups.length > 0
@@ -132,6 +137,7 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
           void partsQuery.refetch()
           void servicesQuery.refetch()
           void fieldsQuery.refetch()
+          void costsQuery.refetch()
         }}
         className="py-6"
       />
@@ -272,6 +278,7 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
                 name: openedCatalogService.name,
                 description: openedCatalogService.description,
                 unitPrice: openedCatalogService.unitPrice,
+                unitCost: openedCatalogService.unitCost,
               }
             : null
         }
@@ -283,27 +290,18 @@ export function OrderWorkCompositionTable({ orderId }: { orderId: string }) {
           if (openedCatalogService.serverId && !workDraft.dirty) {
             return
           }
+          // Поменяли только закупочную стоимость — услуга остаётся связана со справочником.
+          const sameService =
+            values.name === openedCatalogService.name &&
+            values.description === openedCatalogService.description &&
+            values.unitPrice === openedCatalogService.unitPrice
           workDraft.updateLine(openedCatalogService.key, {
             name: values.name,
             description: values.description,
             unitPrice: values.unitPrice,
-            templateId: null,
+            unitCost: values.unitCost,
+            templateId: sameService ? openedCatalogService.templateId : null,
           })
-        }}
-        onSavedToCatalog={(values) => {
-          const templateId = openedCatalogService?.templateId
-          if (!templateId || !workDraft.dirty) {
-            return
-          }
-          for (const line of workDraft.lines) {
-            if (line.kind === 'service' && line.templateId === templateId && !line.deleted) {
-              workDraft.updateLine(line.key, {
-                name: values.name,
-                description: values.description,
-                unitPrice: values.unitPrice,
-              })
-            }
-          }
         }}
         onOpenChange={(open) => {
           if (!open) {
@@ -761,9 +759,10 @@ function EditCustomPartDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const workDraft = useOrderWorkCompositionDraft()
+  const canSeeCosts = useCanSeeLineCosts()
   const form = useForm<CustomPartFormValues>({
     resolver: zodResolver(customPartSchema),
-    defaultValues: { name: '', unitPrice: 0, quantity: 1 },
+    defaultValues: { name: '', unitPrice: 0, unitCost: 0, quantity: 1 },
   })
 
   useEffect(() => {
@@ -773,6 +772,7 @@ function EditCustomPartDialog({
     form.reset({
       name: line.name,
       unitPrice: line.unitPrice,
+      unitCost: line.unitCost,
       quantity: line.quantity,
     })
   }, [form, open, line])
@@ -805,6 +805,7 @@ function EditCustomPartDialog({
                 name: values.name,
                 quantity: values.quantity,
                 unitPrice: values.unitPrice,
+                unitCost: values.unitCost,
               })
               toast.success('Изменения в составе')
               onOpenChange(false)
@@ -872,6 +873,7 @@ function EditCustomPartDialog({
                   </FormItem>
                 )}
               />
+              {canSeeCosts ? <LineCostField control={form.control} name="unitCost" /> : null}
             </div>
             <SheetFooter className="px-0">
               <SheetClose asChild>
@@ -900,9 +902,10 @@ function EditCustomServiceDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const workDraft = useOrderWorkCompositionDraft()
+  const canSeeCosts = useCanSeeLineCosts()
   const form = useForm<CustomServiceFormValues>({
     resolver: zodResolver(customServiceSchema),
-    defaultValues: { name: '', description: '', unitPrice: 0, quantity: 1 },
+    defaultValues: { name: '', description: '', unitPrice: 0, unitCost: 0, quantity: 1 },
   })
 
   useEffect(() => {
@@ -913,6 +916,7 @@ function EditCustomServiceDialog({
       name: line.name,
       description: line.description,
       unitPrice: line.unitPrice,
+      unitCost: line.unitCost,
       quantity: line.quantity,
     })
   }, [form, open, line])
@@ -946,6 +950,7 @@ function EditCustomServiceDialog({
                 description: values.description,
                 quantity: values.quantity,
                 unitPrice: values.unitPrice,
+                unitCost: values.unitCost,
               })
               toast.success('Изменения в составе')
               onOpenChange(false)
@@ -1031,6 +1036,7 @@ function EditCustomServiceDialog({
                   </FormItem>
                 )}
               />
+              {canSeeCosts ? <LineCostField control={form.control} name="unitCost" /> : null}
             </div>
             <SheetFooter className="px-0">
               <SheetClose asChild>

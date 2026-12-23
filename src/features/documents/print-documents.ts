@@ -2,6 +2,7 @@ import html2canvas from 'html2canvas-pro'
 import { jsPDF } from 'jspdf'
 
 import { DOCUMENT_HTML_BODY_STYLE, documentMarginsPadding } from './document-content-style'
+import { FIT_SAFETY, MIN_FIT_ZOOM, pickFitZoom } from './fit-to-page'
 import { renderFilledDocumentHtml, templateHtml } from './html-template'
 import {
   templatePageMargins,
@@ -21,7 +22,8 @@ const MAX_PDF_PAGES = 40
 
 function buildPrintStyles(pageSize: 'a4' | 'label', margins: PageMarginsMm) {
   // Chrome скрывает «Масштаб» / ориентацию, если задан @page { size: A4|… }.
-  // Для обычных документов — size: auto, масштаб выбирает пользователь в диалоге.
+  // Для обычных документов — size: auto. Чуть больше листа — уменьшаем сами (fitToPage ниже),
+  // масштаб в диалоге при этом остаётся доступен.
   // Этикетки оставляем фиксированными (термопринтер).
   const pageMargin = `${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm`
   const pageRule =
@@ -171,7 +173,8 @@ export async function printDocumentsInWindow(popup: Window, documents: Printable
   const bodies = await Promise.all(
     documents.map(async (document) => {
       const markup = await buildFilledMarkup(document)
-      return `<div class="document-document"><div class="document-html-body">${markup}</div></div>`
+      const fit = document.pageSize === 'a4' ? ' data-fit-page="1"' : ''
+      return `<div class="document-document"${fit}><div class="document-html-body">${markup}</div></div>`
     }),
   )
 
@@ -204,11 +207,38 @@ export async function printDocumentsInWindow(popup: Window, documents: Printable
         });
         setTimeout(done, 4000);
       }
+      // Документ чуть больше листа А4 уменьшаем до одного листа (правила — fit-to-page.ts).
+      function pickZoom(fits) {
+        if (fits(1) || !fits(${MIN_FIT_ZOOM})) return 1;
+        var zoom = 0.99;
+        while (zoom > ${MIN_FIT_ZOOM} && !fits(zoom)) zoom = Math.round((zoom - 0.01) * 100) / 100;
+        return zoom;
+      }
+      function fitToPage() {
+        var probe = document.createElement('div');
+        probe.style.cssText = 'position:absolute;visibility:hidden;height:${297 - margins.top - margins.bottom}mm;';
+        document.body.appendChild(probe);
+        var limit = probe.getBoundingClientRect().height * ${FIT_SAFETY};
+        probe.remove();
+        Array.prototype.slice.call(document.querySelectorAll('[data-fit-page]')).forEach(function (sheet) {
+          var body = sheet.querySelector('.document-html-body');
+          if (!body) return;
+          sheet.style.width = '${210 - margins.left - margins.right}mm';
+          sheet.style.display = 'flow-root';
+          var zoom = pickZoom(function (value) {
+            body.style.zoom = String(value);
+            return sheet.getBoundingClientRect().height <= limit;
+          });
+          body.style.zoom = zoom === 1 ? '' : String(zoom);
+          sheet.style.width = '';
+          sheet.style.display = '';
+        });
+      }
       function triggerPrint() {
         if (printed) return;
         printed = true;
         try { window.focus(); } catch (e) {}
-        // Масштаб — только в системном диалоге (Scale / «Вписать в страницу»).
+        try { fitToPage(); } catch (e) {}
         try { window.print(); } catch (e) {}
       }
       function start() {
@@ -367,6 +397,20 @@ async function renderDocumentCanvas(input: PrintableDocument) {
     if (!(target instanceof HTMLElement)) {
       throw new Error('Не найден контейнер документа')
     }
+    // Чуть больше листа — раскладываем на листе покрупнее, в PDF он уменьшится до А4.
+    let sheetWpx = pageWpx
+    if (!isLabel) {
+      const layout = (zoom: number) => {
+        sheetWpx = Math.round(pageWpx / zoom)
+        host.style.width = `${sheetWpx}px`
+        target.style.width = `${sheetWpx}px`
+        target.style.padding = [margins.top, margins.right, margins.bottom, margins.left]
+          .map((side) => `${side / zoom}mm`)
+          .join(' ')
+        return target.getBoundingClientRect().height <= (sheetWpx * 297 * FIT_SAFETY) / 210
+      }
+      layout(pickFitZoom(layout))
+    }
     return await withTimeout(
       html2canvas(target, {
         scale: 2,
@@ -374,7 +418,7 @@ async function renderDocumentCanvas(input: PrintableDocument) {
         allowTaint: true,
         backgroundColor: '#ffffff',
         logging: false,
-        windowWidth: pageWpx,
+        windowWidth: sheetWpx,
         imageTimeout: 5000,
         onclone: (_doc, cloned) => {
           cloned.style.color = '#000'

@@ -233,13 +233,13 @@ export function OrderWorkCompositionSearch({
     }
   }
 
-  function addServiceTemplate(template: ServiceTemplate) {
+  function addServiceTemplate(template: ServiceTemplate, unitCost = 0) {
     if (addInFlight.current || !canUpdateOrder) {
       return
     }
     addInFlight.current = true
     try {
-      workDraft.addCatalogService(template, actorLabel())
+      workDraft.addCatalogService(template, actorLabel(), unitCost)
       setSearch('')
       setOpen(false)
     } finally {
@@ -596,9 +596,9 @@ export function OrderWorkCompositionSearch({
           workDraft.addCustomService(input, actorLabel())
           setSearch('')
         }}
-        onCreated={(item) => {
+        onCreated={(item, unitCost) => {
           setSearch('')
-          addServiceTemplate(item)
+          addServiceTemplate(item, unitCost)
         }}
       />
       <CreateItemDialog

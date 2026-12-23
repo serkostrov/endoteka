@@ -87,6 +87,7 @@ export const auditActionLabels: Record<string, string> = {
   'orders.service_added': 'Услуга добавлена в заказ',
   'orders.service_updated': 'Услуга заказа изменена',
   'orders.service_removed': 'Услуга удалена из заказа',
+  'orders.line_cost_updated': 'Закупочная стоимость в заказе изменена',
   'services.template_created': 'Шаблон услуги создан',
   'services.template_updated': 'Шаблон услуги изменён',
   'services.template_deleted': 'Шаблон услуги удалён',

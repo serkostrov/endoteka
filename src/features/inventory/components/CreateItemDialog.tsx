@@ -33,7 +33,7 @@ type CreateItemDialogProps = {
   orderId?: string
   onCreatedForOrder?: () => void
   /** Если задан — позиция только для заказа уходит в черновик, без немедленного сохранения. */
-  onDraftForOrder?: (input: { name: string; unitPrice: number; quantity: number }) => void
+  onDraftForOrder?: (input: { name: string; unitPrice: number; unitCost: number; quantity: number }) => void
   initialQuery?: string
   /** Подпись кнопки «только для заказа/сборки». */
   orderOnlyLabel?: string
@@ -114,7 +114,12 @@ export function CreateItemDialog({
       return
     }
     if (onDraftForOrder) {
-      onDraftForOrder({ name, unitPrice, quantity: 1 })
+      const unitCost = form.getValues('purchasePrice')
+      if (!Number.isFinite(unitCost) || unitCost < 0) {
+        form.setError('purchasePrice', { message: 'Стоимость не может быть отрицательной' })
+        return
+      }
+      onDraftForOrder({ name, unitPrice, unitCost, quantity: 1 })
       closeOnly()
       return
     }

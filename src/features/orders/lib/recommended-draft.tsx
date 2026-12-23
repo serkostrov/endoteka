@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { toast } from 'sonner'
 
 import { useSheetDirty } from '@/components/ui/sheet'
+import { useOrderLineCosts } from '@/features/services/hooks/use-line-costs'
 import { getErrorMessage } from '@/lib/errors'
 
 import { useOrderRecommended, useRecommendedMutations } from '../hooks/use-recommended'
@@ -11,8 +12,8 @@ import { useRegisterOrderCardSave } from './order-card-save-context'
 /** Позиция на экране; saved = false — добавлена, но ещё не сохранена. */
 export type RecommendedDraftLine = RecommendedLine & { saved: boolean }
 
-/** name и description — только у позиций «только для заказа». */
-type LinePatch = { quantity?: number; unitPrice?: number; name?: string; description?: string }
+/** name, description и unitCost — только у позиций «только для заказа». */
+type LinePatch = { quantity?: number; unitPrice?: number; unitCost?: number; name?: string; description?: string }
 
 type Draft = {
   added: RecommendedDraftLine[]
@@ -53,7 +54,11 @@ export function RecommendedDraftProvider({ orderId, children }: { orderId: strin
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
 
   // Правки накладываем на свежие данные сервера: чужие изменения при этом видны сразу.
-  const serverLines = useMemo(() => data?.lines ?? [], [data])
+  const { canSee: canSeeCosts, costs } = useOrderLineCosts(orderId)
+  const serverLines = useMemo(
+    () => (data?.lines ?? []).map((line) => ({ ...line, unitCost: costs[line.id] ?? 0 })),
+    [costs, data],
+  )
   const approvedSaved = data?.approved ?? false
   const approved = draft.approved ?? approvedSaved
   const lines = useMemo<RecommendedDraftLine[]>(
@@ -78,25 +83,27 @@ export function RecommendedDraftProvider({ orderId, children }: { orderId: strin
         description: line.description,
         quantity: line.quantity,
         unitPrice: line.unitPrice,
+        unitCost: canSeeCosts ? line.unitCost : undefined,
       })),
       updated: serverLines.flatMap((line) => {
         const patch = draft.patches[line.id]
         if (!patch || draft.removed.includes(line.id)) return []
         const quantity = patch.quantity !== undefined && patch.quantity !== line.quantity ? patch.quantity : undefined
         const unitPrice = patch.unitPrice !== undefined && patch.unitPrice !== line.unitPrice ? patch.unitPrice : undefined
+        const unitCost =
+          canSeeCosts && patch.unitCost !== undefined && patch.unitCost !== line.unitCost ? patch.unitCost : undefined
         const name = patch.name !== undefined && patch.name.trim() !== line.name ? patch.name.trim() : undefined
         const description =
           patch.description !== undefined && patch.description.trim() !== line.description
             ? patch.description.trim()
             : undefined
-        return quantity === undefined && unitPrice === undefined && name === undefined && description === undefined
-          ? []
-          : [{ id: line.id, quantity, unitPrice, name, description }]
+        const unchanged = [quantity, unitPrice, unitCost, name, description].every((value) => value === undefined)
+        return unchanged ? [] : [{ id: line.id, quantity, unitPrice, unitCost, name, description }]
       }),
       removed: draft.removed.filter((id) => known.has(id)),
       approved: draft.approved !== null && draft.approved !== approvedSaved ? draft.approved : null,
     }
-  }, [approvedSaved, draft, serverLines])
+  }, [approvedSaved, canSeeCosts, draft, serverLines])
   const dirty =
     changes.added.length > 0 || changes.updated.length > 0 || changes.removed.length > 0 || changes.approved !== null
 
@@ -129,6 +136,7 @@ export function RecommendedDraftProvider({ orderId, children }: { orderId: strin
             description: input.description ?? '',
             quantity: input.quantity,
             unitPrice: input.unitPrice,
+            unitCost: input.unitCost ?? 0,
             unitName: input.unitName || 'шт',
             writtenOff: false,
             stockQuantity: input.stockQuantity ?? null,
