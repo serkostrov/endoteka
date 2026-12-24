@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Loader2, Printer, SquareArrowOutUpRight, X }
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { fetchFile } from '@/lib/fetch-file'
 import { cn } from '@/lib/utils'
 
 export type PdfViewerItem = {
@@ -40,11 +41,7 @@ export function PdfViewer({ open, onOpenChange, items, index, onIndexChange }: P
     }
     let cancelled = false
     let created: string | null = null
-    fetch(activeSrc)
-      .then((response) => {
-        if (!response.ok) throw new Error(String(response.status))
-        return response.blob()
-      })
+    fetchFile(activeSrc)
       .then((blob) => {
         if (cancelled) return
         created = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
