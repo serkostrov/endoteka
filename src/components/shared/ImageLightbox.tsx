@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { getErrorMessage } from '@/lib/errors'
-import { fetchFile } from '@/lib/fetch-file'
+import { saveFile } from '@/lib/save-file'
 import { cn } from '@/lib/utils'
 
 export type ImageLightboxItem = {
@@ -120,15 +120,7 @@ export function ImageLightbox({
 
   async function downloadFile() {
     try {
-      const blob = await fetchFile(src)
-      const href = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = href
-      link.download = title
-      document.body.append(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(href)
+      await saveFile(src, title)
     } catch (error) {
       toast.error(getErrorMessage(error) || 'Не удалось скачать файл.')
     }

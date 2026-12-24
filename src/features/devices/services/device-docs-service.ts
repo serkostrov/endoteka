@@ -145,7 +145,7 @@ export async function getDeviceDocUrls(scope: DocsScope, files: DeviceDocFile[])
 export async function downloadDeviceDoc(scope: DocsScope, file: Pick<DeviceDocFile, 'filePath' | 'name'>): Promise<void> {
   const { data, error } = await getSupabase()
     .storage.from(SOURCES[scope].bucket)
-    .createSignedUrl(file.filePath, 300, { download: file.name })
+    .createSignedUrl(file.filePath, 300)
   if (error) {
     throw toAppError(error, 'Не удалось скачать файл.')
   }

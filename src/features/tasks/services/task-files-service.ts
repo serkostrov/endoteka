@@ -88,7 +88,7 @@ export async function deleteTaskFile(id: string): Promise<void> {
 export async function downloadTaskFile(file: TaskFile): Promise<void> {
   const { data, error } = await getSupabase()
     .storage.from(BUCKET)
-    .createSignedUrl(file.filePath, 300, { download: file.name })
+    .createSignedUrl(file.filePath, 300)
   if (error) {
     throw toAppError(error, 'Не удалось скачать файл.')
   }

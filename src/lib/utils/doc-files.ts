@@ -73,10 +73,13 @@ export function docColors(name: string) {
   return { badge: '#744700', sheet: '#F8F1E4', border: '#E3CDA4' }
 }
 
-/** Сохранить файл по ссылке на компьютер сотрудника. */
+/**
+ * Сохранить файл хранилища по ссылке на компьютер сотрудника.
+ * Имя добавляем в ссылку сами: библиотека Supabase кодирует его дважды, и русское имя превращается в «%D0%9A…».
+ */
 export function saveFileFromUrl(url: string, name: string) {
   const link = document.createElement('a')
-  link.href = url
+  link.href = `${url}${url.includes('?') ? '&' : '?'}download=${encodeURIComponent(name)}`
   link.download = name
   document.body.append(link)
   link.click()
